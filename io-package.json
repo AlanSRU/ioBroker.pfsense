@@ -45,7 +45,7 @@
     },
     "desc": {
       "en": "Monitor and control pfSense firewalls through the pfSense REST API package: system health, interfaces, gateways, services, DHCP and presence, VPN, CARP, firewall rules and Wake-on-LAN",
-      "de": "Überwachen und steuern Sie pfSense-Firewalls über das pfSense-REST-API-Paket: Systemzustand, Schnittstellen, Gateways, Dienste, DHCP und Präsenz, VPN, CARP, Firewall-Regeln und Wake-on-LAN",
+      "de": "Überwacht und steuert pfSense-Firewalls über das pfSense-REST-API-Paket: Systemzustand, Schnittstellen, Gateways, Dienste, DHCP und Anwesenheit, VPN, CARP, Firewall-Regeln und Wake-on-LAN",
       "ru": "Мониторинг и контроль межсетевых экранов pfSense с помощью пакета API pfSense REST: работоспособность системы, интерфейсы, шлюзы, службы, DHCP и присутствие, VPN, CARP, правила брандмауэра и Wake-on-LAN.",
       "pt": "Monitore e controle firewalls pfSense através do pacote REST API do pfSense: integridade do sistema, interfaces, gateways, serviços, DHCP e presença, VPN, CARP, regras de firewall e Wake-on-LAN",
       "nl": "Bewaak en beheer pfSense-firewalls via het pfSense REST API-pakket: systeemgezondheid, interfaces, gateways, services, DHCP en aanwezigheid, VPN, CARP, firewallregels en Wake-on-LAN",
