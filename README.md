@@ -217,7 +217,7 @@ the connection is back.
 -->
 ### **WORK IN PROGRESS**
 
-- (Alan Paris) First npm release of the 0.2.0 changes: 0.2.0 was tagged but not published because its CI tests failed on the js-controller 8 beta; the integration tests now run against the stable js-controller
+- (Alan Paris) Includes the 0.2.0 changes, which were not published to npm
 
 ### 0.2.0 (2026-11-30)
 

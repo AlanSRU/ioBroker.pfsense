@@ -4,30 +4,17 @@
     "version": "0.2.0",
     "news": {
       "0.2.1": {
-        "en": "First npm release of the 0.2.0 changes (DHCP pool utilization); integration tests run against the stable js-controller",
-        "de": "Erste npm-Veröffentlichung der Änderungen aus 0.2.0 (DHCP-Pool-Auslastung); Integrationstests laufen gegen den stabilen js-controller",
-        "ru": "Первая публикация в npm изменений версии 0.2.0 (загрузка пулов DHCP); интеграционные тесты выполняются со стабильным js-controller",
-        "pt": "Primeira publicação no npm das alterações da 0.2.0 (utilização dos pools DHCP); os testes de integração usam o js-controller estável",
-        "nl": "Eerste npm-publicatie van de wijzigingen uit 0.2.0 (bezetting van de DHCP-pools); integratietests draaien tegen de stabiele js-controller",
-        "fr": "Première publication npm des changements de la 0.2.0 (taux d'utilisation des plages DHCP) ; les tests d'intégration utilisent le js-controller stable",
-        "it": "Prima pubblicazione su npm delle modifiche della 0.2.0 (utilizzo dei pool DHCP); i test di integrazione usano il js-controller stabile",
-        "es": "Primera publicación en npm de los cambios de la 0.2.0 (uso de los grupos DHCP); las pruebas de integración usan el js-controller estable",
-        "pl": "Pierwsza publikacja w npm zmian z wersji 0.2.0 (wykorzystanie pul DHCP); testy integracyjne korzystają ze stabilnego js-controller",
-        "uk": "Перша публікація в npm змін версії 0.2.0 (завантаження пулів DHCP); інтеграційні тести виконуються зі стабільним js-controller",
-        "zh-cn": "首次在 npm 发布 0.2.0 的更改（DHCP 地址池使用率）；集成测试改用稳定版 js-controller"
-      },
-      "0.2.0": {
-        "en": "DHCP pool utilization per interface; adapter requires admin >= 7.8.23 now",
-        "de": "DHCP-Pool-Auslastung pro Schnittstelle; Adapter benötigt jetzt admin >= 7.8.23",
-        "ru": "Загрузка пулов DHCP для каждого интерфейса; теперь адаптеру требуется admin >= 7.8.23",
-        "pt": "Utilização dos pools DHCP por interface; o adaptador agora requer admin >= 7.8.23",
-        "nl": "Bezetting van de DHCP-pools per interface; adapter vereist nu admin >= 7.8.23",
-        "fr": "Taux d'utilisation des plages DHCP par interface ; l'adaptateur nécessite désormais admin >= 7.8.23",
-        "it": "Utilizzo dei pool DHCP per interfaccia; l'adattatore ora richiede admin >= 7.8.23",
-        "es": "Uso de los grupos DHCP por interfaz; el adaptador ahora requiere admin >= 7.8.23",
-        "pl": "Wykorzystanie pul DHCP dla każdego interfejsu; adapter wymaga teraz admin >= 7.8.23",
-        "uk": "Завантаження пулів DHCP для кожного інтерфейсу; тепер адаптеру потрібен admin >= 7.8.23",
-        "zh-cn": "按接口显示 DHCP 地址池使用率；适配器现在需要 admin >= 7.8.23"
+        "en": "DHCP pool utilization per interface; adapter requires admin >= 7.8.23 now (0.2.0 was not published to npm)",
+        "de": "DHCP-Pool-Auslastung pro Schnittstelle; Adapter benötigt jetzt admin >= 7.8.23 (0.2.0 wurde nicht auf npm veröffentlicht)",
+        "ru": "Загрузка пулов DHCP для каждого интерфейса; теперь адаптеру требуется admin >= 7.8.23 (версия 0.2.0 не была опубликована в npm)",
+        "pt": "Utilização dos pools DHCP por interface; o adaptador agora requer admin >= 7.8.23 (a 0.2.0 não foi publicada no npm)",
+        "nl": "Bezetting van de DHCP-pools per interface; adapter vereist nu admin >= 7.8.23 (0.2.0 is niet op npm gepubliceerd)",
+        "fr": "Taux d'utilisation des plages DHCP par interface ; l'adaptateur nécessite désormais admin >= 7.8.23 (la 0.2.0 n'a pas été publiée sur npm)",
+        "it": "Utilizzo dei pool DHCP per interfaccia; l'adattatore ora richiede admin >= 7.8.23 (la 0.2.0 non è stata pubblicata su npm)",
+        "es": "Uso de los grupos DHCP por interfaz; el adaptador ahora requiere admin >= 7.8.23 (la 0.2.0 no se publicó en npm)",
+        "pl": "Wykorzystanie pul DHCP dla każdego interfejsu; adapter wymaga teraz admin >= 7.8.23 (wersja 0.2.0 nie została opublikowana w npm)",
+        "uk": "Завантаження пулів DHCP для кожного інтерфейсу; тепер адаптеру потрібен admin >= 7.8.23 (версію 0.2.0 не було опубліковано в npm)",
+        "zh-cn": "按接口显示 DHCP 地址池使用率；适配器现在需要 admin >= 7.8.23（0.2.0 未发布到 npm）"
       },
       "0.1.1": {
         "en": "Published through CI with npm provenance; Dependabot configuration for dependency updates",
