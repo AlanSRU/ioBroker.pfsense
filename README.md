@@ -215,7 +215,7 @@ the connection is back.
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
-### **WORK IN PROGRESS**
+### 0.2.0 (2026-11-30)
 
 - (Alan Paris) DHCP pool utilization per interface (`network.dhcp.<interface>`)
 - (ioBroker-Bot) Adapter requires admin >= 7.8.23 now.
