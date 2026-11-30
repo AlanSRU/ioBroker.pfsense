@@ -41,7 +41,7 @@ community project and is not affiliated with or endorsed by Netgate or the autho
 - The [pfSense REST API package](https://pfrest.org/) v2.x installed on the firewall. It is not in the pfSense package
   manager; follow the [installation guide](https://pfrest.org/INSTALL_AND_CONFIG/) of the package. The adapter was developed
   against package v2.10.
-- Node.js 22 or newer, js-controller 6.0.11 or newer, admin 7.6.20 or newer
+- Node.js 22 or newer, js-controller 6.0.11 or newer, admin 7.8.23 or newer
 
 ## Setting up the firewall
 
@@ -101,6 +101,10 @@ you can limit the rules to the ones you tagged, for example with `[iob]` in thei
   answers (at least the firewall's ARP request, even if it ignores pings) and stays present. A ping to a device that has
   left takes about 11 seconds, so at most three devices are probed per poll. Needs the `api-v2-diagnostics-ping-post`
   privilege and a grace period longer than the network poll interval.
+
+Objects of things that disappear from the firewall (a removed gateway, peer, DHCP pool or presence row) are deleted,
+except when history or another custom setting is configured on one of them: those stay, and the log says so once per
+start. Delete them in the objects view when you no longer need them.
 
 `leaseEnds` assumes pfSense's default of showing lease times in UTC; if "Change DHCP display lease time from UTC to local
 time" is ticked in the DHCP server settings, the value is off by the firewall's UTC offset.

@@ -6,6 +6,25 @@ export class FakeAdapter {
     public readonly objects = new Map<string, ioBroker.SettableObject>();
     public readonly states = new Map<string, ioBroker.StateValue>();
     public writes = 0;
+    public readonly logs: string[] = [];
+    public readonly log = { info: (m: string): number => this.logs.push(m) };
+
+    public getObjectAsync(id: string): Promise<ioBroker.SettableObject | undefined> {
+        const o = this.objects.get(id);
+        return Promise.resolve(o ? ({ ...o, _id: `${this.namespace}.${id}` } as ioBroker.SettableObject) : undefined);
+    }
+
+    public getForeignObjectsAsync(pattern: string): Promise<Record<string, ioBroker.SettableObject>> {
+        const prefix = pattern.replace(/\*$/, '');
+        const out: Record<string, ioBroker.SettableObject> = {};
+        for (const [id, o] of this.objects) {
+            const full = `${this.namespace}.${id}`;
+            if (full.startsWith(prefix)) {
+                out[full] = { ...o, _id: full } as ioBroker.SettableObject;
+            }
+        }
+        return Promise.resolve(out);
+    }
 
     public getAdapterObjectsAsync(): Promise<Record<string, ioBroker.SettableObject>> {
         const out: Record<string, ioBroker.SettableObject> = {};

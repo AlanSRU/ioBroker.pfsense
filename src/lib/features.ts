@@ -46,13 +46,16 @@ export const button = (name: string): StateSpec => ({
 });
 export const toggle = (name: string, role = 'switch'): StateSpec => ({ name, type: 'boolean', role, write: true });
 
-/** Gives each item a unique, stable id segment; duplicates get a numeric suffix in list order. */
+/**
+ * Gives each item a unique, stable id segment; duplicates get a numeric suffix in list order.
+ * Ids that differ only in letter case count as duplicates.
+ */
 function uniqueKeys<I>(items: I[], keyOf: (i: I) => string): Array<[string, I]> {
     const seen = new Map<string, number>();
     return items.map(item => {
         const base = sanitizeId(keyOf(item));
-        const n = (seen.get(base) ?? 0) + 1;
-        seen.set(base, n);
+        const n = (seen.get(base.toLowerCase()) ?? 0) + 1;
+        seen.set(base.toLowerCase(), n);
         return [n === 1 ? base : `${base}_${n}`, item];
     });
 }

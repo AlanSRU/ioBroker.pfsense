@@ -65,8 +65,8 @@ function uniqueKeys(items, keyOf) {
   return items.map((item) => {
     var _a;
     const base = (0, import_util.sanitizeId)(keyOf(item));
-    const n = ((_a = seen.get(base)) != null ? _a : 0) + 1;
-    seen.set(base, n);
+    const n = ((_a = seen.get(base.toLowerCase())) != null ? _a : 0) + 1;
+    seen.set(base.toLowerCase(), n);
     return [n === 1 ? base : `${base}_${n}`, item];
   });
 }

@@ -33,6 +33,8 @@ class ObjectWriter {
   created = /* @__PURE__ */ new Set();
   /** Every own object id (relative) known to exist, loaded at start and kept current. */
   existing = /* @__PURE__ */ new Set();
+  /** Subtrees left in place because the user configured history or similar on them (logged once). */
+  kept = /* @__PURE__ */ new Set();
   /** Loads the ids of all existing own objects; needed for stale-entity cleanup. */
   async load() {
     const objs = await this.adapter.getAdapterObjectsAsync();
@@ -118,8 +120,29 @@ class ObjectWriter {
     }
     return removed;
   }
-  /** Deletes an object and all its children. */
+  /**
+   * Deletes an object and all its children, unless one of them has user settings in `common.custom`
+   * (history, InfluxDB, …): then the subtree stays, so those settings are not lost.
+   */
   async remove(id) {
+    if (this.kept.has(id)) {
+      return;
+    }
+    const own = await this.adapter.getObjectAsync(id);
+    const children = await this.adapter.getForeignObjectsAsync(`${this.adapter.namespace}.${id}.*`);
+    const custom = [own, ...Object.values(children != null ? children : {})].find(
+      (o) => {
+        var _a;
+        return ((_a = o == null ? void 0 : o.common) == null ? void 0 : _a.custom) && Object.keys(o.common.custom).length;
+      }
+    );
+    if (custom) {
+      this.kept.add(id);
+      this.adapter.log.info(
+        `Keeping ${id} although it is gone on the firewall: ${custom._id} has history or other custom settings. Delete it in the objects view if it is no longer needed.`
+      );
+      return;
+    }
     await this.adapter.delObjectAsync(id, { recursive: true });
     const prefix = `${id}.`;
     for (const set of [this.existing, this.created]) {

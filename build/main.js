@@ -137,7 +137,10 @@ class Pfsense extends utils.Adapter {
     for (const name of ["config", "status", "fast", "network"]) {
       const tier = this.tiers.get(name);
       if (tier) {
-        tier.timer = this.setTimeout(() => void this.runTier(tier), delay);
+        tier.timer = this.setTimeout(
+          () => this.runTier(tier).catch((e) => this.log.error(`Poll ${tier.name} failed: ${(0, import_util.errorMessage)(e)}`)),
+          delay
+        );
         delay += 500;
       }
     }
@@ -152,7 +155,8 @@ class Pfsense extends utils.Adapter {
         }
       }
       (_a = this.client) == null ? void 0 : _a.close();
-      void this.setState("info.connection", false, true);
+      this.setState("info.connection", false, true).catch(() => {
+      });
     } catch {
     }
     callback();
@@ -299,7 +303,10 @@ class Pfsense extends utils.Adapter {
     }
     const delay = tier.again ? 0 : this.nextDelay(tier.name);
     tier.again = false;
-    tier.timer = this.setTimeout(() => void this.runTier(tier), delay);
+    tier.timer = this.setTimeout(
+      () => this.runTier(tier).catch((e) => this.log.error(`Poll ${tier.name} failed: ${(0, import_util.errorMessage)(e)}`)),
+      delay
+    );
   }
   /** Runs a tier soon (after a command), without waiting for its regular period. */
   refresh(name) {
@@ -314,7 +321,10 @@ class Pfsense extends utils.Adapter {
     if (tier.timer) {
       this.clearTimeout(tier.timer);
     }
-    tier.timer = this.setTimeout(() => void this.runTier(tier), 1e3);
+    tier.timer = this.setTimeout(
+      () => this.runTier(tier).catch((e) => this.log.error(`Poll ${tier.name} failed: ${(0, import_util.errorMessage)(e)}`)),
+      1e3
+    );
   }
   nextDelay(name) {
     const base = this.settings.intervals[name];
@@ -496,14 +506,18 @@ class Pfsense extends utils.Adapter {
         this.unavailable.delete(p);
       }
       this.skippedForTimeouts.clear();
-      void this.setState("info.connection", true, true);
+      this.setState("info.connection", true, true).catch(
+        (e) => this.log.debug(`Cannot set info.connection: ${(0, import_util.errorMessage)(e)}`)
+      );
       this.log.info(
         this.reported.has("connection-lost") ? "Connection to pfSense restored" : "Connected to pfSense"
       );
       this.reported.delete("connection-lost");
     } else if (!ok && this.isConnected) {
       this.isConnected = false;
-      void this.setState("info.connection", false, true);
+      this.setState("info.connection", false, true).catch(
+        (e) => this.log.debug(`Cannot set info.connection: ${(0, import_util.errorMessage)(e)}`)
+      );
       this.reported.add("connection-lost");
       this.log.warn(
         this.failures >= FAILURES_BEFORE_OFFLINE ? "Connection to pfSense lost; retrying with back-off" : "pfSense answers, but its status endpoint does not; reporting the connection as down"

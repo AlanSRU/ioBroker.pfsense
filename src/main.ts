@@ -148,7 +148,10 @@ class Pfsense extends utils.Adapter {
         for (const name of ['config', 'status', 'fast', 'network'] as TierName[]) {
             const tier = this.tiers.get(name);
             if (tier) {
-                tier.timer = this.setTimeout(() => void this.runTier(tier), delay);
+                tier.timer = this.setTimeout(
+                    () => this.runTier(tier).catch(e => this.log.error(`Poll ${tier.name} failed: ${errorMessage(e)}`)),
+                    delay,
+                );
                 delay += 500;
             }
         }
@@ -163,7 +166,9 @@ class Pfsense extends utils.Adapter {
                 }
             }
             this.client?.close();
-            void this.setState('info.connection', false, true);
+            this.setState('info.connection', false, true).catch(() => {
+                // the states database may already be closed
+            });
         } catch {
             // nothing left to clean up
         }
@@ -319,7 +324,10 @@ class Pfsense extends utils.Adapter {
         // Re-arm at the end, so a slow firewall can never cause overlapping runs.
         const delay = tier.again ? 0 : this.nextDelay(tier.name);
         tier.again = false;
-        tier.timer = this.setTimeout(() => void this.runTier(tier), delay);
+        tier.timer = this.setTimeout(
+            () => this.runTier(tier).catch(e => this.log.error(`Poll ${tier.name} failed: ${errorMessage(e)}`)),
+            delay,
+        );
     }
 
     /** Runs a tier soon (after a command), without waiting for its regular period. */
@@ -335,7 +343,10 @@ class Pfsense extends utils.Adapter {
         if (tier.timer) {
             this.clearTimeout(tier.timer);
         }
-        tier.timer = this.setTimeout(() => void this.runTier(tier), 1000);
+        tier.timer = this.setTimeout(
+            () => this.runTier(tier).catch(e => this.log.error(`Poll ${tier.name} failed: ${errorMessage(e)}`)),
+            1000,
+        );
     }
 
     private nextDelay(name: TierName): number {
@@ -547,14 +558,18 @@ class Pfsense extends utils.Adapter {
                 this.unavailable.delete(p);
             }
             this.skippedForTimeouts.clear();
-            void this.setState('info.connection', true, true);
+            this.setState('info.connection', true, true).catch(e =>
+                this.log.debug(`Cannot set info.connection: ${errorMessage(e)}`),
+            );
             this.log.info(
                 this.reported.has('connection-lost') ? 'Connection to pfSense restored' : 'Connected to pfSense',
             );
             this.reported.delete('connection-lost');
         } else if (!ok && this.isConnected) {
             this.isConnected = false;
-            void this.setState('info.connection', false, true);
+            this.setState('info.connection', false, true).catch(e =>
+                this.log.debug(`Cannot set info.connection: ${errorMessage(e)}`),
+            );
             this.reported.add('connection-lost');
             this.log.warn(
                 this.failures >= FAILURES_BEFORE_OFFLINE
