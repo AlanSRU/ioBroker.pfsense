@@ -3,6 +3,19 @@
     "name": "pfsense",
     "version": "0.1.1",
     "news": {
+      "0.2.0": {
+        "en": "DHCP pool utilization per interface; adapter requires admin >= 7.8.23 now",
+        "de": "DHCP-Pool-Auslastung pro Schnittstelle; Adapter benötigt jetzt admin >= 7.8.23",
+        "ru": "Загрузка пулов DHCP для каждого интерфейса; теперь адаптеру требуется admin >= 7.8.23",
+        "pt": "Utilização dos pools DHCP por interface; o adaptador agora requer admin >= 7.8.23",
+        "nl": "Bezetting van de DHCP-pools per interface; adapter vereist nu admin >= 7.8.23",
+        "fr": "Taux d'utilisation des plages DHCP par interface ; l'adaptateur nécessite désormais admin >= 7.8.23",
+        "it": "Utilizzo dei pool DHCP per interfaccia; l'adattatore ora richiede admin >= 7.8.23",
+        "es": "Uso de los grupos DHCP por interfaz; el adaptador ahora requiere admin >= 7.8.23",
+        "pl": "Wykorzystanie pul DHCP dla każdego interfejsu; adapter wymaga teraz admin >= 7.8.23",
+        "uk": "Завантаження пулів DHCP для кожного інтерфейсу; тепер адаптеру потрібен admin >= 7.8.23",
+        "zh-cn": "按接口显示 DHCP 地址池使用率；适配器现在需要 admin >= 7.8.23"
+      },
       "0.1.1": {
         "en": "Published through CI with npm provenance; Dependabot configuration for dependency updates",
         "de": "Veröffentlichung über CI mit npm-Provenienz; Dependabot-Konfiguration für Abhängigkeitsupdates",
