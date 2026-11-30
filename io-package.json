@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "pfsense",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "news": {
       "0.2.1": {
         "en": "DHCP pool utilization per interface; adapter requires admin >= 7.8.23 now (0.2.0 was not published to npm)",
