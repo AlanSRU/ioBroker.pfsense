@@ -363,6 +363,22 @@ describe('features', () => {
             expect(fa.logs.length).to.equal(1);
         });
 
+        it('ignores custom entries that were removed (set to null)', async () => {
+            const fa = new FakeAdapter();
+            const data = fixtureData();
+            const ctx = ctxFor(fa, data);
+            await F.pollGateways(ctx);
+            const id = 'gateways.WAN_DHCP.latency';
+            const obj = fa.objects.get(id)!;
+            fa.objects.set(id, {
+                ...obj,
+                common: { ...obj.common, custom: { 'history.0': null } },
+            } as unknown as ioBroker.SettableObject);
+            data['/api/v2/status/gateways'] = [];
+            await F.pollGateways(ctx);
+            expect(fa.objects.has('gateways.WAN_DHCP')).to.equal(false);
+        });
+
         describe('presence probing', () => {
             const MAC = 'aa:bb:cc:00:00:01';
             const opts = (tracker: PresenceTracker, probe?: (ip: string) => Promise<boolean>): F.PresenceOptions => ({

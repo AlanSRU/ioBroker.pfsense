@@ -197,8 +197,10 @@ class Pfsense extends utils.Adapter {
                 const obj = await this.getObjectAsync(`devices.${key}`);
                 const mac = normalizeMac(obj?.native?.mac);
                 if (obj?.type === 'device' && mac && !configured.has(mac)) {
-                    this.log.info(`Removing device ${mac}: no longer in the presence list`);
                     await w.remove(`devices.${key}`);
+                    if (!w.has(`devices.${key}`)) {
+                        this.log.info(`Removed device ${mac}: no longer in the presence list`);
+                    }
                 }
             }
         }

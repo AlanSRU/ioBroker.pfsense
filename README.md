@@ -152,7 +152,7 @@ is seen as soon as it sends traffic through the firewall (phones and laptops do 
 | `control.reboot`, `control.halt` | Only when allowed in the settings |
 
 Values the firewall does not report are left out rather than filled with placeholders. Interfaces, gateways, services, tunnels,
-rules and aliases that are removed on the firewall are removed from ioBroker on the next poll.
+rules and aliases that are removed on the firewall are removed from ioBroker on the next poll, unless they carry history settings (see above).
 
 ## Script commands
 

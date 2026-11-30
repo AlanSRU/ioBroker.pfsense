@@ -142,12 +142,16 @@ export class ObjectWriter {
         const own = await this.adapter.getObjectAsync(id);
         const children = await this.adapter.getForeignObjectsAsync(`${this.adapter.namespace}.${id}.*`);
         const custom = [own, ...Object.values(children ?? {})].find(
-            o => o?.common?.custom && Object.keys(o.common.custom as object).length,
+            // an entry set to null is a removed setting (that is how admin and extendObject delete one)
+            o =>
+                Object.values((o?.common?.custom ?? {}) as Record<string, unknown>).some(
+                    v => v && typeof v === 'object',
+                ),
         );
         if (custom) {
             this.kept.add(id);
             this.adapter.log.info(
-                `Keeping ${id} although it is gone on the firewall: ${custom._id} has history or other custom settings. Delete it in the objects view if it is no longer needed.`,
+                `Not deleting ${id}: ${custom._id} has history or other custom settings. Delete it in the objects view if it is no longer needed.`,
             );
             return;
         }
