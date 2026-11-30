@@ -26,6 +26,10 @@ async function waitFor(check, timeoutMs = 20000) {
 
 // Run integration tests - See https://github.com/ioBroker/testing for a detailed explanation and further options
 tests.integration(path.join(__dirname, '..'), {
+    // The harness defaults to the "dev" js-controller. Since the 8.0 betas (2026-11-28) its setup no longer
+    // creates iobroker-data/iobroker.json and every run fails in prepareTests. Test against the stable release
+    // until @iobroker/testing supports 8.x, then remove this line.
+    controllerVersion: 'latest',
     defineAdditionalTests({ suite }) {
         suite('against a mock pfSense', getHarness => {
             const mock = new MockPfSense();

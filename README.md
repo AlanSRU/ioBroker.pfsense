@@ -215,6 +215,10 @@ the connection is back.
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
+### **WORK IN PROGRESS**
+
+- (Alan Paris) First npm release of the 0.2.0 changes: 0.2.0 was tagged but not published because its CI tests failed on the js-controller 8 beta; the integration tests now run against the stable js-controller
+
 ### 0.2.0 (2026-11-30)
 
 - (Alan Paris) DHCP pool utilization per interface (`network.dhcp.<interface>`)

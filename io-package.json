@@ -3,6 +3,19 @@
     "name": "pfsense",
     "version": "0.2.0",
     "news": {
+      "0.2.1": {
+        "en": "First npm release of the 0.2.0 changes (DHCP pool utilization); integration tests run against the stable js-controller",
+        "de": "Erste npm-Veröffentlichung der Änderungen aus 0.2.0 (DHCP-Pool-Auslastung); Integrationstests laufen gegen den stabilen js-controller",
+        "ru": "Первая публикация в npm изменений версии 0.2.0 (загрузка пулов DHCP); интеграционные тесты выполняются со стабильным js-controller",
+        "pt": "Primeira publicação no npm das alterações da 0.2.0 (utilização dos pools DHCP); os testes de integração usam o js-controller estável",
+        "nl": "Eerste npm-publicatie van de wijzigingen uit 0.2.0 (bezetting van de DHCP-pools); integratietests draaien tegen de stabiele js-controller",
+        "fr": "Première publication npm des changements de la 0.2.0 (taux d'utilisation des plages DHCP) ; les tests d'intégration utilisent le js-controller stable",
+        "it": "Prima pubblicazione su npm delle modifiche della 0.2.0 (utilizzo dei pool DHCP); i test di integrazione usano il js-controller stabile",
+        "es": "Primera publicación en npm de los cambios de la 0.2.0 (uso de los grupos DHCP); las pruebas de integración usan el js-controller estable",
+        "pl": "Pierwsza publikacja w npm zmian z wersji 0.2.0 (wykorzystanie pul DHCP); testy integracyjne korzystają ze stabilnego js-controller",
+        "uk": "Перша публікація в npm змін версії 0.2.0 (завантаження пулів DHCP); інтеграційні тести виконуються зі стабільним js-controller",
+        "zh-cn": "首次在 npm 发布 0.2.0 的更改（DHCP 地址池使用率）；集成测试改用稳定版 js-controller"
+      },
       "0.2.0": {
         "en": "DHCP pool utilization per interface; adapter requires admin >= 7.8.23 now",
         "de": "DHCP-Pool-Auslastung pro Schnittstelle; Adapter benötigt jetzt admin >= 7.8.23",
