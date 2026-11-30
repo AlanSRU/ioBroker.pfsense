@@ -21,6 +21,7 @@ __export(util_exports, {
   RateTracker: () => RateTracker,
   clamp: () => clamp,
   errorMessage: () => errorMessage,
+  ipv4ToNumber: () => ipv4ToNumber,
   macId: () => macId,
   normalizeMac: () => normalizeMac,
   parseLeaseTime: () => parseLeaseTime,
@@ -69,6 +70,13 @@ function prefixLength(v) {
   }
   const bits = v.trim().split(".").map((o) => Number(o)).map((o) => o > 255 ? "x" : o.toString(2).padStart(8, "0")).join("");
   return /^1*0*$/.test(bits) ? bits.indexOf("0") === -1 ? 32 : bits.indexOf("0") : void 0;
+}
+function ipv4ToNumber(v) {
+  if (typeof v !== "string" || !/^\d{1,3}(\.\d{1,3}){3}$/.test(v.trim())) {
+    return void 0;
+  }
+  const octets = v.trim().split(".").map(Number);
+  return octets.some((o) => o > 255) ? void 0 : octets.reduce((acc, o) => acc * 256 + o, 0);
 }
 function toStr(v) {
   return typeof v === "string" ? v : void 0;
@@ -155,6 +163,7 @@ function errorMessage(err) {
   RateTracker,
   clamp,
   errorMessage,
+  ipv4ToNumber,
   macId,
   normalizeMac,
   parseLeaseTime,

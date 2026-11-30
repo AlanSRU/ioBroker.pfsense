@@ -34,6 +34,7 @@ __export(features_exports, {
   pollSystemInfo: () => pollSystemInfo,
   pollSystemStatus: () => pollSystemStatus,
   pollVpn: () => pollVpn,
+  poolUsage: () => poolUsage,
   ruleMatches: () => ruleMatches,
   serviceKey: () => serviceKey,
   toggle: () => toggle
@@ -276,6 +277,57 @@ function interfaceIdMap(list) {
   }
   return m;
 }
+function poolUsage(server, leases) {
+  const ranges = [];
+  for (const r of [server, ...Array.isArray(server.pool) ? server.pool : []]) {
+    const from = (0, import_util.ipv4ToNumber)(r == null ? void 0 : r.range_from);
+    const to = (0, import_util.ipv4ToNumber)(r == null ? void 0 : r.range_to);
+    if (from !== void 0 && to !== void 0 && from <= to) {
+      ranges.push([from, to]);
+    }
+  }
+  if (!ranges.length) {
+    return void 0;
+  }
+  const used = /* @__PURE__ */ new Set();
+  for (const l of leases) {
+    const ip = (0, import_util.ipv4ToNumber)(l.ip);
+    if (ip !== void 0 && l.active_status === "active" && ranges.some(([f, t]) => ip >= f && ip <= t)) {
+      used.add(ip);
+    }
+  }
+  return { size: ranges.reduce((n, [f, t]) => n + t - f + 1, 0), used: used.size };
+}
+async function writeDhcpPools(ctx, servers, leases, ifaces) {
+  var _a;
+  const { w } = ctx;
+  const keys = [];
+  for (const server of servers) {
+    const id = (0, import_util.toStr)(server.id) || (0, import_util.toStr)(server.interface);
+    const usage = server.enable === false || !id ? void 0 : poolUsage(server, leases);
+    if (!id || !usage) {
+      continue;
+    }
+    const key = (0, import_util.sanitizeId)(id);
+    keys.push(key);
+    const p = `network.dhcp.${key}`;
+    await w.folder("network.dhcp", "DHCP pools");
+    await w.channel(p, `DHCP pool ${(0, import_util.toStr)((_a = ifaces.find((i) => i.name === id)) == null ? void 0 : _a.descr) || id}`);
+    await w.state(`${p}.size`, num("Addresses in the pool"), usage.size);
+    await w.state(`${p}.used`, num("Active leases in the pool"), usage.used);
+    await w.state(`${p}.free`, num("Free addresses in the pool"), usage.size - usage.used);
+    await w.state(
+      `${p}.utilization`,
+      percent("Pool utilization"),
+      Math.round(usage.used / usage.size * 1e3) / 10
+    );
+  }
+  if (keys.length) {
+    await w.removeStale("network.dhcp", keys);
+  } else if (w.has("network.dhcp")) {
+    await w.remove("network.dhcp");
+  }
+}
 async function pollNetwork(ctx, opts) {
   var _a, _b, _c;
   const { w } = ctx;
@@ -321,6 +373,10 @@ async function pollNetwork(ctx, opts) {
   await w.folder("network", "Network");
   if (Array.isArray(leases)) {
     await w.state("network.leaseCount", num("DHCP leases"), leases.length);
+    const servers = await ctx.fetch("/api/v2/services/dhcp_servers");
+    if (Array.isArray(servers)) {
+      await writeDhcpPools(ctx, servers, leases, Array.isArray(ifaces) ? ifaces : []);
+    }
   }
   if (Array.isArray(arp)) {
     await w.state("network.arpCount", num("ARP table entries"), arp.length);
@@ -710,6 +766,7 @@ async function pollFirewallPending(ctx) {
   pollSystemInfo,
   pollSystemStatus,
   pollVpn,
+  poolUsage,
   ruleMatches,
   serviceKey,
   toggle

@@ -1,6 +1,7 @@
 import { expect } from 'chai';
 import {
     clamp,
+    ipv4ToNumber,
     normalizeMac,
     prefixLength,
     parseLeaseTime,
@@ -49,6 +50,16 @@ describe('util', () => {
             expect(parseUptime('')).to.equal(undefined);
             expect(parseUptime('n/a')).to.equal(undefined);
             expect(parseUptime(null)).to.equal(undefined);
+        });
+    });
+
+    describe('ipv4ToNumber', () => {
+        it('converts dotted IPv4 addresses and rejects the rest', () => {
+            expect(ipv4ToNumber('10.0.0.1')).to.equal(167772161);
+            expect(ipv4ToNumber('255.255.255.255')).to.equal(4294967295);
+            for (const v of ['10.0.0.256', '10.0.0', 'fe80::1', '', null, 5]) {
+                expect(ipv4ToNumber(v), JSON.stringify(v)).to.equal(undefined);
+            }
         });
     });
 

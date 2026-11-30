@@ -211,6 +211,14 @@ describe('features', () => {
             expect(fa.states.get('services.openvpn_OpenVPN_client_Office.running')).to.equal(false);
         });
 
+        it('reports DHCP pool utilization for enabled servers', () => {
+            expect(fa.states.get('network.dhcp.lan.size')).to.equal(110);
+            expect(fa.states.get('network.dhcp.lan.used')).to.equal(2);
+            expect(fa.states.get('network.dhcp.lan.free')).to.equal(108);
+            expect(fa.states.get('network.dhcp.lan.utilization')).to.equal(1.8);
+            expect(fa.objects.has('network.dhcp.opt1')).to.equal(false);
+        });
+
         it('tracks presence from ARP and lease state', () => {
             expect(fa.states.get('devices.aa_bb_cc_00_00_01.present')).to.equal(true);
             expect(fa.states.get('devices.aa_bb_cc_00_00_02.present')).to.equal(false);
@@ -303,6 +311,37 @@ describe('features', () => {
             expect(fa.objects.has('services.unbound.restart')).to.equal(true);
             expect(fa.objects.has('services.openvpn_OpenVPN_server_Road_Warrior.restart')).to.equal(false);
             expect(fa.states.get('services.openvpn_OpenVPN_server_Road_Warrior.running')).to.equal(true);
+        });
+
+        it('counts only active leases inside the ranges, each address once', () => {
+            const server = {
+                range_from: '10.0.0.10',
+                range_to: '10.0.0.13',
+                pool: [{ range_from: '10.0.0.20', range_to: '10.0.0.20' }],
+            };
+            const leases = [
+                { ip: '10.0.0.10', active_status: 'active' },
+                { ip: '10.0.0.10', active_status: 'active' },
+                { ip: '10.0.0.11', active_status: 'expired' },
+                { ip: '10.0.0.20', active_status: 'active' },
+                { ip: '10.0.0.5', active_status: 'static' },
+                { ip: '10.0.0.50', active_status: 'active' },
+            ];
+            expect(F.poolUsage(server, leases)).to.deep.equal({ size: 5, used: 2 });
+            expect(F.poolUsage({ range_from: '', range_to: null as unknown as string }, leases)).to.equal(undefined);
+        });
+
+        it('removes pool objects when the DHCP server goes away', async () => {
+            const fa = new FakeAdapter();
+            const data = fixtureData();
+            const ctx = ctxFor(fa, data);
+            const opts = { watched: [], trackAll: false, tracker: new PresenceTracker(0) };
+            await F.pollNetwork(ctx, opts);
+            expect(fa.objects.has('network.dhcp.lan.utilization')).to.equal(true);
+            data['/api/v2/services/dhcp_servers'] = [];
+            await F.pollNetwork(ctx, opts);
+            expect(fa.objects.has('network.dhcp.lan')).to.equal(false);
+            expect(fa.objects.has('network.dhcp')).to.equal(false);
         });
 
         describe('presence probing', () => {

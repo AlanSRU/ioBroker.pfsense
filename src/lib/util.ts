@@ -61,6 +61,15 @@ export function prefixLength(v: unknown): number | undefined {
     return /^1*0*$/.test(bits) ? (bits.indexOf('0') === -1 ? 32 : bits.indexOf('0')) : undefined;
 }
 
+/** IPv4 address as an unsigned 32-bit number; anything else gives undefined. */
+export function ipv4ToNumber(v: unknown): number | undefined {
+    if (typeof v !== 'string' || !/^\d{1,3}(\.\d{1,3}){3}$/.test(v.trim())) {
+        return undefined;
+    }
+    const octets = v.trim().split('.').map(Number);
+    return octets.some(o => o > 255) ? undefined : octets.reduce((acc, o) => acc * 256 + o, 0);
+}
+
 /** Strict string conversion: only real strings pass, so `null` never becomes "null". */
 export function toStr(v: unknown): string | undefined {
     return typeof v === 'string' ? v : undefined;

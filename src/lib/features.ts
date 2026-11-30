@@ -3,6 +3,7 @@ import type { ObjectWriter, StateSpec } from './objects';
 import { collectSightings, type PresenceTracker, type Sighting } from './presence';
 import type * as T from './types';
 import {
+    ipv4ToNumber,
     macId,
     normalizeMac,
     parseLeaseTime,
@@ -314,6 +315,66 @@ export function interfaceIdMap(list: T.InterfaceStats[]): Map<string, string> {
     return m;
 }
 
+/** Size of a DHCP server's address pools (primary range plus additional pools) and how many are leased. */
+export function poolUsage(server: T.DhcpServer, leases: T.DhcpLease[]): { size: number; used: number } | undefined {
+    const ranges: Array<[number, number]> = [];
+    for (const r of [server, ...(Array.isArray(server.pool) ? server.pool : [])]) {
+        const from = ipv4ToNumber(r?.range_from);
+        const to = ipv4ToNumber(r?.range_to);
+        if (from !== undefined && to !== undefined && from <= to) {
+            ranges.push([from, to]);
+        }
+    }
+    if (!ranges.length) {
+        return undefined;
+    }
+    // Like pfSense's lease page, only active leases count: expired ones and static mappings do not.
+    const used = new Set<number>();
+    for (const l of leases) {
+        const ip = ipv4ToNumber(l.ip);
+        if (ip !== undefined && l.active_status === 'active' && ranges.some(([f, t]) => ip >= f && ip <= t)) {
+            used.add(ip);
+        }
+    }
+    return { size: ranges.reduce((n, [f, t]) => n + t - f + 1, 0), used: used.size };
+}
+
+/** Pool size and utilization per enabled IPv4 DHCP server, under `network.dhcp.<interface>`. */
+async function writeDhcpPools(
+    ctx: FeatureContext,
+    servers: T.DhcpServer[],
+    leases: T.DhcpLease[],
+    ifaces: T.InterfaceStats[],
+): Promise<void> {
+    const { w } = ctx;
+    const keys: string[] = [];
+    for (const server of servers) {
+        const id = toStr(server.id) || toStr(server.interface);
+        const usage = server.enable === false || !id ? undefined : poolUsage(server, leases);
+        if (!id || !usage) {
+            continue;
+        }
+        const key = sanitizeId(id);
+        keys.push(key);
+        const p = `network.dhcp.${key}`;
+        await w.folder('network.dhcp', 'DHCP pools');
+        await w.channel(p, `DHCP pool ${toStr(ifaces.find(i => i.name === id)?.descr) || id}`);
+        await w.state(`${p}.size`, num('Addresses in the pool'), usage.size);
+        await w.state(`${p}.used`, num('Active leases in the pool'), usage.used);
+        await w.state(`${p}.free`, num('Free addresses in the pool'), usage.size - usage.used);
+        await w.state(
+            `${p}.utilization`,
+            percent('Pool utilization'),
+            Math.round((usage.used / usage.size) * 1000) / 10,
+        );
+    }
+    if (keys.length) {
+        await w.removeStale('network.dhcp', keys);
+    } else if (w.has('network.dhcp')) {
+        await w.remove('network.dhcp');
+    }
+}
+
 /** DHCP leases and ARP table: host summary, presence devices and the Wake-on-LAN lookup. */
 export async function pollNetwork(
     ctx: FeatureContext,
@@ -373,6 +434,10 @@ export async function pollNetwork(
     await w.folder('network', 'Network');
     if (Array.isArray(leases)) {
         await w.state('network.leaseCount', num('DHCP leases'), leases.length);
+        const servers = await ctx.fetch<T.DhcpServer[]>('/api/v2/services/dhcp_servers');
+        if (Array.isArray(servers)) {
+            await writeDhcpPools(ctx, servers, leases, Array.isArray(ifaces) ? ifaces : []);
+        }
     }
     if (Array.isArray(arp)) {
         await w.state('network.arpCount', num('ARP table entries'), arp.length);

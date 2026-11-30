@@ -130,6 +130,24 @@ export function fixtureData(): Record<string, unknown> {
                 descr: '',
             },
         ],
+        '/api/v2/services/dhcp_servers': [
+            {
+                id: 'lan',
+                interface: 'lan',
+                enable: true,
+                range_from: '10.9.0.100',
+                range_to: '10.9.0.199',
+                pool: [{ range_from: '10.9.0.220', range_to: '10.9.0.229' }],
+            },
+            {
+                id: 'opt1',
+                interface: 'opt1',
+                enable: false,
+                range_from: '10.8.0.100',
+                range_to: '10.8.0.199',
+                pool: [],
+            },
+        ],
         '/api/v2/diagnostics/arp_table': [
             {
                 hostname: '?',

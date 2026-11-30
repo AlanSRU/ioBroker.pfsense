@@ -101,6 +101,17 @@ export interface DhcpLease {
     descr?: string;
 }
 
+/** GET /api/v2/services/dhcp_servers (one item, keyed by interface id) */
+export interface DhcpServer {
+    id?: string;
+    interface?: string;
+    enable?: boolean;
+    range_from?: string;
+    range_to?: string;
+    /** Additional address pools */
+    pool?: Array<{ range_from?: string; range_to?: string }>;
+}
+
 /** GET /api/v2/diagnostics/arp_table (one item) */
 export interface ArpEntry {
     hostname?: string;

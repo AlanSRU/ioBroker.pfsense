@@ -87,7 +87,9 @@ you can limit the rules to the ones you tagged, for example with `[iob]` in thei
 ### Network and presence
 
 - **Read DHCP leases and ARP table** fills the `network` channel with counts and a JSON host list. Both pfSense DHCP
-  backends (ISC and Kea) are supported.
+  backends (ISC and Kea) are supported. For every enabled IPv4 DHCP server it also reports the pool size, the active
+  leases in it and the utilization in percent (`network.dhcp.<interface>`); the primary range and any additional pools
+  count together, while static mappings and expired leases do not. This needs the `api-v2-services-dhcp_servers-get` privilege.
 - **Presence devices**: one row per device you want to track, with a name, the MAC address and optionally the pfSense interface
   (`lan`, `opt1`, …) for Wake-on-LAN. Unticking **Active** pauses a device but keeps its objects (and their history settings);
   deleting the row removes them.
@@ -133,6 +135,7 @@ is seen as soon as it sends traffic through the firewall (phones and laptops do 
 | `gateways.<name>.*` | `online`, `status`, `latency` (ms), `latencyStdDev`, `packetLoss` (%), `monitorIp` |
 | `services.<name>.*` | `running`, `enabled`, `description`, buttons `start`, `stop`, `restart`. Services that run more than once (e.g. two OpenVPN servers) get the description in their id. The REST API cannot start, stop or restart such services (its service model requires unique names), so they have no buttons. |
 | `network.*` | `leaseCount`, `arpCount`, `onlineCount`, `hosts` (JSON) |
+| `network.dhcp.<interface>.*` | `size`, `used`, `free`, `utilization` (%) of the DHCP pools |
 | `devices.<mac>.*` | `present`, `lastSeen`, `ip`, `hostname`, `mac`, `interface`, `leaseEnds`, button `wake` |
 | `vpn.openvpn.servers.server<id>.*` | `clientCount`, `clients` (JSON), `port`, `mode` |
 | `vpn.openvpn.clients.client<id>.*` | `connected`, `state`, `virtualAddress`, `remoteHost` |
@@ -208,8 +211,9 @@ the connection is back.
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
-
 ### **WORK IN PROGRESS**
+
+- (Alan Paris) DHCP pool utilization per interface (`network.dhcp.<interface>`)
 - (ioBroker-Bot) Adapter requires admin >= 7.8.23 now.
 
 ### 0.1.1 (2026-10-02)
