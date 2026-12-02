@@ -95,6 +95,7 @@
     "mode": "daemon",
     "type": "network",
     "compact": true,
+    "nogit": true,
     "connectionType": "local",
     "dataSource": "poll",
     "adminUI": {
