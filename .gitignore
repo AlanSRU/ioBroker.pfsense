@@ -7,6 +7,9 @@
 node_modules
 nbproject
 
+# compiled output: built by CI before publishing (common.nogit in io-package.json)
+build/
+
 # npm package files
 iobroker.*.tgz
 
