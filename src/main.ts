@@ -8,7 +8,7 @@ import * as F from './lib/features';
 import { ObjectWriter } from './lib/objects';
 import { PresenceTracker } from './lib/presence';
 import type { Carp, FirewallAlias, FirewallRule, RestApiVersion, Service, SystemVersion } from './lib/types';
-import { errorMessage, normalizeMac, RateTracker, toNumber } from './lib/util';
+import { errorMessage, normalizeMac, RateTracker, TaskQueue, toNumber } from './lib/util';
 
 /** An endpoint that answered "not available" is retried after this long (a package may get installed meanwhile). */
 const UNAVAILABLE_RETRY_MS = 30 * 60_000;
@@ -20,6 +20,8 @@ const FAILURES_BEFORE_OFFLINE = 2;
 const TIMEOUT_RETRY_MS = 10 * 60_000;
 /** The liveness probe: always polled, its failures always count against the connection. */
 const PROBE_PATH = '/api/v2/status/system';
+const STARTUP_RETRY_MS = 60_000;
+const MAX_WAITING_COMMANDS = 20;
 /** Answers meaning "this endpoint is not usable here", not "the firewall is down". */
 const ENDPOINT_KINDS = new Set(['forbidden', 'notFound', 'dependency']);
 
@@ -44,7 +46,10 @@ class Pfsense extends utils.Adapter {
     private unloaded = false;
 
     /** Serialises all API calls: pfSense's PHP backend handles one request at a time best. */
-    private queue: Promise<unknown> = Promise.resolve();
+    private readonly queue = new TaskQueue();
+    private commands: Promise<unknown> = Promise.resolve();
+    private waitingCommands = 0;
+    private startupRetry?: ioBroker.Timeout;
 
     private isConnected = false;
     private failures = 0;
@@ -85,6 +90,17 @@ class Pfsense extends utils.Adapter {
     // ---- lifecycle --------------------------------------------------------------------------
 
     private async onReady(): Promise<void> {
+        try {
+            await this.start();
+        } catch (err) {
+            if (!this.unloaded) {
+                this.log.error(`Startup failed: ${errorMessage(err)}. Restarting in 1 minute.`);
+                this.startupRetry = this.setTimeout(() => this.restart(), STARTUP_RETRY_MS);
+            }
+        }
+    }
+
+    private async start(): Promise<void> {
         this.writer = new ObjectWriter(this, () => this.unloaded);
         await this.setState('info.connection', false, true);
 
@@ -160,6 +176,9 @@ class Pfsense extends utils.Adapter {
     private onUnload(callback: () => void): void {
         this.unloaded = true;
         try {
+            if (this.startupRetry) {
+                this.clearTimeout(this.startupRetry);
+            }
             for (const tier of this.tiers.values()) {
                 if (tier.timer) {
                     this.clearTimeout(tier.timer);
@@ -188,6 +207,17 @@ class Pfsense extends utils.Adapter {
                         await w.remove(`services.${key}.${action}`);
                     }
                 }
+            }
+        }
+        if (!s.firewallRules || !s.ruleSwitching) {
+            for (const key of w.childKeys('firewall.rules')) {
+                const id = `firewall.rules.${key}.enabled`;
+                if (w.has(id)) {
+                    await w.defineState(id, F.indicator('Rule enabled'));
+                }
+            }
+            if (w.has('firewall.apply')) {
+                await w.remove('firewall.apply');
             }
         }
         // Devices removed from the presence list. Disabled rows keep their objects (history, aliases).
@@ -251,7 +281,7 @@ class Pfsense extends utils.Adapter {
             status.push(F.pollCarp);
         }
         if (s.firewallRules || s.aliases) {
-            status.push(F.pollFirewallPending);
+            status.push(ctx => F.pollFirewallPending(ctx, s.firewallRules && s.ruleSwitching));
         }
         const network: Tier['jobs'] = [];
         if (s.network) {
@@ -271,7 +301,7 @@ class Pfsense extends utils.Adapter {
         }
         const config: Tier['jobs'] = [F.pollSystemInfo];
         if (s.firewallRules) {
-            config.push(ctx => F.pollFirewallRules(ctx, s.ruleFilter));
+            config.push(ctx => F.pollFirewallRules(ctx, s.ruleFilter, s.ruleSwitching));
         }
         if (s.aliases) {
             config.push(F.pollFirewallAliases);
@@ -361,17 +391,15 @@ class Pfsense extends utils.Adapter {
         return Math.max(base, Math.min(MAX_BACKOFF_MS, this.settings!.intervals.fast * factor));
     }
 
-    /** Puts an API call into the queue. */
-    private call<R>(fn: (c: PfSenseClient) => Promise<R>): Promise<R> {
+    /** Queues command API calls ahead of waiting polls. Pollers opt out of priority. */
+    private call<R>(fn: (c: PfSenseClient) => Promise<R>, urgent = true): Promise<R> {
         const run = (): Promise<R> => {
             if (this.unloaded || !this.client) {
                 return Promise.reject(new ApiError('network', 'Adapter is stopping'));
             }
             return fn(this.client);
         };
-        const p = this.queue.then(run, run);
-        this.queue = p.catch(() => undefined);
-        return p;
+        return this.queue.run(run, urgent);
     }
 
     /**
@@ -387,7 +415,7 @@ class Pfsense extends utils.Adapter {
             return undefined;
         }
         try {
-            const data = await this.call(c => c.get<R>(path, query));
+            const data = await this.call(c => c.get<R>(path, query), false);
             this.unavailable.delete(path);
             this.timeouts.delete(path);
             this.noApiSeenAt.delete(path);
@@ -598,7 +626,7 @@ class Pfsense extends utils.Adapter {
         }
         const rel = id.slice(this.namespace.length + 1);
         try {
-            const handled = await this.command(rel, state.val);
+            const handled = await this.exclusive(() => this.command(rel, state.val));
             if (!handled) {
                 this.log.debug(`No handler for ${rel}`);
             }
@@ -612,8 +640,34 @@ class Pfsense extends utils.Adapter {
         }
     }
 
+    /** Serializes whole commands, with their API calls ahead of waiting polls. */
+    private exclusive<R>(fn: () => Promise<R>): Promise<R> {
+        if (this.waitingCommands >= MAX_WAITING_COMMANDS) {
+            return Promise.reject(new Error(`Too many commands waiting (${MAX_WAITING_COMMANDS}); try again later`));
+        }
+        this.waitingCommands++;
+        const run = (): Promise<R> => {
+            this.waitingCommands--;
+            if (this.unloaded) {
+                return Promise.reject(new Error('Adapter is stopping'));
+            }
+            return fn();
+        };
+        const command = this.commands.then(run, run);
+        this.commands = command.catch(() => undefined);
+        return command;
+    }
+
     /** Executes a command written to a state. Returns false when the id is not a command. */
     private async command(rel: string, val: ioBroker.StateValue): Promise<boolean> {
+        if (
+            val !== true &&
+            /^(services\.[^.]+\.(start|stop|restart)|firewall\.apply|control\.(reboot|halt)|devices\.[^.]+\.wake)$/.test(
+                rel,
+            )
+        ) {
+            return true;
+        }
         let m: RegExpExecArray | null;
         if ((m = /^services\.([^.]+)\.(start|stop|restart)$/.exec(rel))) {
             if (!this.settings?.serviceControl) {
@@ -625,26 +679,35 @@ class Pfsense extends utils.Adapter {
             return true;
         }
         if ((m = /^firewall\.rules\.(\d+)\.enabled$/.exec(rel))) {
-            await this.setRuleEnabled(Number(m[1]), !!val);
-            await this.setState(rel, { val: !!val, ack: true });
-            this.refresh('status');
+            if (typeof val !== 'boolean') {
+                throw new Error(`${rel} needs true or false`);
+            }
+            await this.setRuleEnabled(Number(m[1]), val);
+            await this.setState(rel, { val, ack: true });
             return true;
         }
         if (rel === 'firewall.apply') {
+            this.requireRuleSwitching();
             await this.applyFirewall();
             await this.setState(rel, { val, ack: true });
             this.refresh('status');
             return true;
         }
         if (rel === 'carp.enabled' || rel === 'carp.maintenanceMode') {
+            if (!this.settings?.carp) {
+                return false;
+            }
+            if (typeof val !== 'boolean') {
+                throw new Error(`${rel} needs true or false`);
+            }
             // the API requires both fields; take the other one from the firewall
             const cur = await this.call(c => c.get<Carp>('/api/v2/status/carp'));
             const body = {
-                enable: rel === 'carp.enabled' ? !!val : !!cur.enable,
-                maintenance_mode: rel === 'carp.maintenanceMode' ? !!val : !!cur.maintenance_mode,
+                enable: rel === 'carp.enabled' ? val : !!cur.enable,
+                maintenance_mode: rel === 'carp.maintenanceMode' ? val : !!cur.maintenance_mode,
             };
             await this.call(c => c.patch('/api/v2/status/carp', body));
-            await this.setState(rel, { val: !!val, ack: true });
+            await this.setState(rel, { val, ack: true });
             this.refresh('status');
             return true;
         }
@@ -660,6 +723,9 @@ class Pfsense extends utils.Adapter {
             return true;
         }
         if ((m = /^devices\.([^.]+)\.wake$/.exec(rel))) {
+            if (!this.settings?.network) {
+                return false;
+            }
             const obj = await this.getObjectAsync(`devices.${m[1]}`);
             const mac = normalizeMac(obj?.native?.mac);
             if (!mac) {
@@ -697,16 +763,43 @@ class Pfsense extends utils.Adapter {
         await this.call(c => c.post('/api/v2/status/service', { id: current[0].id, action }));
     }
 
-    /** Looks a rule up by its tracker (the stable identity), changes it and applies. */
-    private async setRuleEnabled(tracker: number, enabled: boolean): Promise<void> {
+    private requireRuleSwitching(): void {
+        if (!this.settings?.firewallRules || !this.settings.ruleSwitching) {
+            throw new Error(
+                'Enable Firewall rules and Allow switching firewall rules on and off in the instance settings',
+            );
+        }
+    }
+
+    /** Reads a rule by its tracker; the REST API id can change when rules move. */
+    private async getRule(tracker: number): Promise<FirewallRule> {
         const rules = await this.call(c => c.get<FirewallRule[]>('/api/v2/firewall/rules', { tracker }));
         const rule = Array.isArray(rules) ? rules.find(r => toNumber(r.tracker) === tracker) : undefined;
-        if (!rule || toNumber(rule.id) === undefined) {
+        if (!rule) {
             throw new Error(`firewall rule with tracker ${tracker} not found`);
         }
+        return rule;
+    }
+
+    private async setRuleEnabled(tracker: number, enabled: boolean): Promise<void> {
+        this.requireRuleSwitching();
+        const rule = await this.getRule(tracker);
+        const id = toNumber(rule.id);
+        if (id === undefined) {
+            throw new Error(`firewall rule with tracker ${tracker} has no REST API id`);
+        }
         this.log.info(`Firewall rule "${rule.descr ?? tracker}": ${enabled ? 'enable' : 'disable'}`);
-        await this.call(c => c.patch('/api/v2/firewall/rule', { id: rule.id, disabled: !enabled }));
-        await this.applyFirewall();
+        try {
+            await this.call(c => c.patch('/api/v2/firewall/rule', { id, disabled: !enabled }));
+            await this.applyFirewall();
+            const current = await this.getRule(tracker);
+            if ((current.disabled ?? false) !== !enabled) {
+                throw new Error(`firewall rule with tracker ${tracker} did not change`);
+            }
+        } finally {
+            this.refresh('config');
+            this.refresh('status');
+        }
     }
 
     private async applyFirewall(): Promise<void> {
@@ -718,8 +811,9 @@ class Pfsense extends utils.Adapter {
         try {
             // A device that drops pings still answers the ARP request this causes, so the ARP read that follows
             // finds it even when the ping itself times out.
-            const r = await this.call(c =>
-                c.post<{ result_code?: number }>('/api/v2/diagnostics/ping', { host: ip, count: 1 }),
+            const r = await this.call(
+                c => c.post<{ result_code?: number }>('/api/v2/diagnostics/ping', { host: ip, count: 1 }),
+                false,
             );
             return r?.result_code === 0;
         } catch (err) {
@@ -797,6 +891,12 @@ class Pfsense extends utils.Adapter {
         };
         const msg = (obj.message && typeof obj.message === 'object' ? obj.message : {}) as Record<string, unknown>;
         try {
+            if (
+                (obj.command === 'testConnection' || obj.command === 'readFingerprint') &&
+                !/^system\.adapter\.admin\.\d+$/.test(obj.from)
+            ) {
+                return reply({ error: `${obj.command} is only available from the instance settings` });
+            }
             switch (obj.command) {
                 case 'testConnection':
                     return reply({ result: await this.testConnection(msg) });
@@ -819,7 +919,8 @@ class Pfsense extends utils.Adapter {
                     if (!mac) {
                         return reply({ error: 'mac is missing or invalid' });
                     }
-                    await this.wakeOnLan(mac, typeof msg.interface === 'string' ? msg.interface : undefined);
+                    const iface = typeof msg.interface === 'string' ? msg.interface : undefined;
+                    await this.exclusive(() => this.wakeOnLan(mac, iface));
                     return reply({ result: 'ok' });
                 }
                 case 'serviceAction': {
@@ -830,21 +931,28 @@ class Pfsense extends utils.Adapter {
                     if (!this.settings?.serviceControl) {
                         return reply({ error: 'Service control is disabled in the instance settings' });
                     }
-                    await this.serviceAction(typeof msg.service === 'string' ? msg.service : '', action);
+                    const service = typeof msg.service === 'string' ? msg.service : '';
+                    await this.exclusive(() => this.serviceAction(service, action));
                     this.refresh('status');
                     return reply({ result: 'ok' });
                 }
                 case 'setRuleEnabled': {
                     const tracker = toNumber(msg.tracker);
-                    if (tracker === undefined || typeof msg.enabled !== 'boolean') {
+                    if (
+                        tracker === undefined ||
+                        !Number.isSafeInteger(tracker) ||
+                        tracker < 0 ||
+                        typeof msg.enabled !== 'boolean'
+                    ) {
                         return reply({ error: 'tracker (number) and enabled (boolean) are required' });
                     }
-                    await this.setRuleEnabled(tracker, msg.enabled);
-                    this.refresh('config');
+                    const { enabled } = msg;
+                    await this.exclusive(() => this.setRuleEnabled(tracker, enabled));
                     return reply({ result: 'ok' });
                 }
                 case 'applyFirewall':
-                    await this.applyFirewall();
+                    this.requireRuleSwitching();
+                    await this.exclusive(() => this.applyFirewall());
                     this.refresh('status');
                     return reply({ result: 'ok' });
                 case 'aliasAddEntry':
@@ -852,11 +960,16 @@ class Pfsense extends utils.Adapter {
                     if (typeof msg.alias !== 'string' || typeof msg.entry !== 'string' || !msg.entry.trim()) {
                         return reply({ error: 'alias and entry are required' });
                     }
-                    const a = await this.changeAlias(
-                        msg.alias,
-                        msg.entry.trim(),
-                        typeof msg.detail === 'string' ? msg.detail : undefined,
-                        obj.command === 'aliasAddEntry',
+                    if (!this.settings?.aliases) {
+                        return reply({ error: 'Firewall aliases are disabled in the instance settings' });
+                    }
+                    if (!this.settings?.aliasChanges) {
+                        return reply({ error: 'Changing alias entries is not allowed in the instance settings' });
+                    }
+                    const { alias, entry } = msg;
+                    const detail = typeof msg.detail === 'string' ? msg.detail : undefined;
+                    const a = await this.exclusive(() =>
+                        this.changeAlias(alias, entry.trim(), detail, obj.command === 'aliasAddEntry'),
                     );
                     return reply({ result: { name: a.name, entries: a.address ?? [] } });
                 }
@@ -872,8 +985,7 @@ class Pfsense extends utils.Adapter {
 
     /** "Test connection" in the instance settings: uses the values in the form, not the saved ones. */
     private async testConnection(form: Record<string, unknown>): Promise<string> {
-        const merged = { ...this.config, ...form } as Record<string, unknown>;
-        const { settings, errors } = parseSettings(merged);
+        const { settings, errors } = parseSettings(form);
         if (!settings) {
             throw new Error(errors.join(' '));
         }

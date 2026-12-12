@@ -7,6 +7,7 @@ import {
     parseLeaseTime,
     parseUptime,
     RateTracker,
+    TaskQueue,
     sanitizeId,
     toBool,
     toNumber,
@@ -123,6 +124,41 @@ describe('util', () => {
             expect(r.bitsPerSecond('a', 100, 1000)).to.equal(undefined);
             expect(r.bitsPerSecond('a', 200, 1000)).to.equal(undefined);
             expect(r.bitsPerSecond('a', undefined, 2000)).to.equal(undefined);
+        });
+    });
+
+    describe('TaskQueue', () => {
+        it('runs one task at a time and lets urgent tasks go before waiting ones', async () => {
+            const q = new TaskQueue();
+            const order: string[] = [];
+            let active = 0;
+            const task = (name: string) => async (): Promise<string> => {
+                active++;
+                expect(active, 'tasks overlap').to.equal(1);
+                await new Promise(r => setTimeout(r, 5));
+                order.push(name);
+                active--;
+                return name;
+            };
+            const done = Promise.all([
+                q.run(task('poll1')),
+                q.run(task('poll2')),
+                q.run(task('poll3')),
+                q.run(task('command'), true),
+            ]);
+            expect(await done).to.deep.equal(['poll1', 'poll2', 'poll3', 'command']);
+            expect(order).to.deep.equal(['poll1', 'command', 'poll2', 'poll3']);
+        });
+
+        it('passes a failure to its caller and carries on', async () => {
+            const q = new TaskQueue();
+            const failed = q.run(() => Promise.reject(new Error('boom')));
+            const next = q.run(() => Promise.resolve(2));
+            await failed.then(
+                () => expect.fail('should reject'),
+                (e: Error) => expect(e.message).to.equal('boom'),
+            );
+            expect(await next).to.equal(2);
         });
     });
 });

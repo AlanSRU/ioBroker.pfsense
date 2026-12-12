@@ -34,8 +34,10 @@ export interface Settings {
     vpn: boolean;
     carp: boolean;
     firewallRules: boolean;
+    ruleSwitching: boolean;
     ruleFilter: string;
     aliases: boolean;
+    aliasChanges: boolean;
     powerControl: boolean;
 }
 
@@ -122,7 +124,7 @@ export function parseSettings(raw: ioBroker.AdapterConfig | Record<string, unkno
             interfaces: flag('enableInterfaces', true),
             gateways: flag('enableGateways', true),
             services: flag('enableServices', true),
-            serviceControl: flag('allowServiceControl', true),
+            serviceControl: flag('allowServiceControl', false),
             network: flag('enableNetwork', true),
             trackAllHosts: flag('trackAllHosts', false),
             presenceProbe: flag('presenceProbe', true),
@@ -131,8 +133,10 @@ export function parseSettings(raw: ioBroker.AdapterConfig | Record<string, unkno
             vpn: flag('enableVpn', true),
             carp: flag('enableCarp', true),
             firewallRules: flag('enableFirewallRules', false),
+            ruleSwitching: flag('allowRuleSwitching', false),
             ruleFilter: (toStr(cfg.ruleFilter) ?? '').trim(),
             aliases: flag('enableAliases', false),
+            aliasChanges: flag('allowAliasChanges', false),
             powerControl: flag('allowPowerControl', false),
         },
     };

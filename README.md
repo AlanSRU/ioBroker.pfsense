@@ -22,13 +22,13 @@ What it gives you:
 - **System**: version, CPU, load, memory, swap, disk and mbuf usage, temperature, uptime, REST API package version and update flag
 - **Interfaces**: link state, addresses, MAC, media, byte/packet/error counters and live receive/send rates in bit/s
 - **Gateways**: online state, latency, standard deviation, packet loss
-- **Services**: running/enabled state of every service, with start, stop and restart buttons
+- **Services**: running/enabled state of every service, optionally with start, stop and restart buttons
 - **Network and presence**: DHCP leases and ARP table merged into a host list; presence devices with debounced
   `present` flag, last-seen time and a Wake-on-LAN button
 - **VPN**: OpenVPN servers (connected clients) and clients, WireGuard tunnels and peers (handshake-based connected flag),
   IPsec tunnels (established or down)
 - **CARP**: enable and maintenance-mode switches, master/backup state per CARP virtual IP
-- **Firewall**: rules with an on/off switch (changes are applied immediately), aliases, pending-changes flag and apply button
+- **Firewall**: rules, aliases and a pending-changes flag, with optional switches and an apply button
 - **Control**: optional reboot and shutdown buttons
 - **Scripts**: `sendTo` commands for Wake-on-LAN, services, rules, aliases and the host list
 
@@ -81,6 +81,7 @@ The adapter polls in four groups, each with its own interval:
 | Versions, rules, aliases | 300 s | 60–86400 s |
 
 All API calls run one after another, and each group waits for its previous run to finish, so a slow firewall is never flooded.
+Commands go ahead of waiting polls, and at most 20 commands can wait.
 Each feature can be switched off. Firewall rules and aliases are off by default; with **Only rules whose description contains**
 you can limit the rules to the ones you tagged, for example with `[iob]` in their description.
 
@@ -99,8 +100,8 @@ you can limit the rules to the ones you tagged, for example with `[iob]` in thei
 - **Probe presence devices before reporting them away** (on by default): when a device on the presence list is no longer
   seen, the firewall pings its last address once per network poll during the grace period. A device that is still there
   answers (at least the firewall's ARP request, even if it ignores pings) and stays present. A ping to a device that has
-  left takes about 11 seconds, so at most three devices are probed per poll. Needs the `api-v2-diagnostics-ping-post`
-  privilege and a grace period longer than the network poll interval.
+  left takes about 11 seconds, so at most three devices are probed per poll; devices take turns when more are waiting.
+  Needs the `api-v2-diagnostics-ping-post` privilege and a grace period longer than the network poll interval.
 
 Objects of things that disappear from the firewall (a removed gateway, peer, DHCP pool or presence row) are deleted,
 except when history or another custom setting is configured on one of them: those stay, and the log says so once per
@@ -115,7 +116,11 @@ is seen as soon as it sends traffic through the firewall (phones and laptops do 
 
 ### Control
 
-- **Allow starting, stopping and restarting services** creates the service buttons (on by default).
+- **Allow starting, stopping and restarting services** creates the service buttons (off by default for new instances).
+- **Allow switching firewall rules on and off** enables the rule switches and the manual apply button when **Firewall rules**
+  is enabled. It is off by default. Existing instances that control rules must enable this setting after updating.
+- **Allow adding and removing alias entries** enables the alias script commands when **Firewall aliases** is enabled.
+  It is off by default, and alias objects are read-only.
 - **Allow reboot and shutdown of the firewall** creates `control.reboot` and `control.halt` (off by default). Anyone who may
   write states in ioBroker can then take your network down.
 
@@ -136,19 +141,19 @@ is seen as soon as it sends traffic through the firewall (phones and laptops do 
 | `info.connection` | Firewall reachable and API answering. Turns false after two failed calls in a row. |
 | `system.*` | `version`, `hostname`, `apiVersion`, `apiUpdateAvailable`, `cpuUsage`, `load1/5/15`, `memoryUsage`, `swapUsage`, `diskUsage`, `mbufUsage`, `temperature` (only if the box has a sensor), `uptime` (s), … |
 | `interfaces.<id>.*` | `up`, `status`, `ipv4`, `ipv6`, `mac`, `media`, `rxBytes`, `txBytes`, `rxRate`, `txRate` (bit/s), errors, … |
-| `gateways.<name>.*` | `online`, `status`, `latency` (ms), `latencyStdDev`, `packetLoss` (%), `monitorIp` |
+| `gateways.<name>.*` | `online`, `unreachable`, `status`, `latency` (ms), `latencyStdDev`, `packetLoss` (%), `monitorIp` |
 | `services.<name>.*` | `running`, `enabled`, `description`, buttons `start`, `stop`, `restart`. Services that run more than once (e.g. two OpenVPN servers) get the description in their id. The REST API cannot start, stop or restart such services (its service model requires unique names), so they have no buttons. |
 | `network.*` | `leaseCount`, `arpCount`, `onlineCount`, `hosts` (JSON) |
 | `network.dhcp.<interface>.*` | `size`, `used`, `free`, `utilization` (%) of the DHCP pools |
-| `devices.<mac>.*` | `present`, `lastSeen`, `ip`, `hostname`, `mac`, `interface`, `leaseEnds`, button `wake` |
+| `devices.<mac>.*` | `present`, `unreachable`, `lastSeen`, `ip`, `hostname`, `mac`, `interface`, `leaseEnds`, button `wake` |
 | `vpn.openvpn.servers.server<id>.*` | `clientCount`, `clients` (JSON), `port`, `mode` |
-| `vpn.openvpn.clients.client<id>.*` | `connected`, `state`, `virtualAddress`, `remoteHost` |
-| `vpn.wireguard.<tunnel>.*` | `up`, `peerCount`, `connectedPeers`, byte counters, and `peers.<key>.connected` / `latestHandshake` / `endpoint` |
-| `vpn.ipsec.con<id>.*` | `connected`, `state`, `establishedFor` (s), `remoteGateway` |
+| `vpn.openvpn.clients.client<id>.*` | `connected`, `unreachable`, `state`, `virtualAddress`, `remoteHost` |
+| `vpn.wireguard.<tunnel>.*` | `up`, `peerCount`, `connectedPeers`, byte counters, and `peers.<key>.connected` / `unreachable` / `latestHandshake` / `endpoint` |
+| `vpn.ipsec.con<id>.*` | `connected`, `unreachable`, `state`, `establishedFor` (s), `remoteGateway` |
 | `carp.*` | switches `enabled` and `maintenanceMode`; `vips.<if>_vhid<n>.master` / `status` (only on firewalls with CARP) |
-| `firewall.rules.<tracker>.*` | switch `enabled`, `description`, `interface`, `action`. The tracker is pfSense's stable rule id. |
+| `firewall.rules.<tracker>.*` | `enabled` (a switch when rule switching is allowed), `description`, `interface`, `action`. The tracker is pfSense's stable rule id. |
 | `firewall.aliases.<name>.*` | `entries` (JSON), `entryCount`, `type` |
-| `firewall.pendingChanges`, `firewall.apply` | Unapplied firewall changes, and a button to apply them |
+| `firewall.pendingChanges`, `firewall.apply` | Unapplied firewall changes, and a button to apply them when rule switching is allowed |
 | `control.reboot`, `control.halt` | Only when allowed in the settings |
 
 Values the firewall does not report are left out rather than filled with placeholders. Interfaces, gateways, services, tunnels,
@@ -179,7 +184,9 @@ sendTo('pfsense.0', 'applyFirewall', {}, res => log(JSON.stringify(res)));
 sendTo('pfsense.0', 'getHosts', {}, res => log(JSON.stringify(res.result)));
 ```
 
-The script commands work even when rules and aliases are not shown as objects.
+`setRuleEnabled` and `applyFirewall` require **Firewall rules** and **Allow switching firewall rules on and off**.
+The alias commands require **Firewall aliases** and **Allow adding and removing alias entries**.
+`serviceAction` requires **Allow starting, stopping and restarting services**.
 
 ## Known limitations
 
@@ -215,6 +222,23 @@ the connection is back.
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
+### **WORK IN PROGRESS**
+
+- (Alan Paris) **Breaking:** switching firewall rules (by state or by script) and applying firewall changes need the new
+  setting "Allow switching firewall rules on and off" (off by default); without it the rules are read-only.
+- (Alan Paris) Service control is off by default for new instances.
+- (Alan Paris) **Breaking:** `aliasAddEntry` and `aliasRemoveEntry` require Firewall aliases and the new setting
+  "Allow adding and removing alias entries" (off by default).
+- (Alan Paris) Firewall commands run one at a time ahead of waiting polls. The adapter reads rule changes back by tracker.
+  Buttons act only on true, and switches require a boolean.
+- (Alan Paris) Connection testing and fingerprint reads are restricted to the instance settings. Connection tests use
+  credentials supplied in the form.
+- (Alan Paris) Presence probes take turns, ignore replies from reassigned addresses and preserve presence when ARP is
+  unavailable. Auto-tracked hosts are marked away after the grace period when they disappear.
+- (Alan Paris) Startup failures trigger a restart after one minute, and API replies are limited to 32 MiB.
+- (Alan Paris) Gateways, presence devices and VPN connections expose an `unreachable` state for ioBroker's type detector.
+- (Alan Paris) CodeQL code scanning
+
 ### 0.2.1 (2026-11-30)
 
 - (Alan Paris) Includes the 0.2.0 changes, which were not published to npm

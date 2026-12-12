@@ -22,6 +22,7 @@ admin/i18n/*/flat.txt
 
 # local-only dev notes
 CLAUDE.md
+AGENTS.md
 
 # Local pre-release review marker (iobroker-dev release gate) — never commit
 .review/

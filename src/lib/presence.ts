@@ -74,6 +74,7 @@ export function collectSightings(
 export class PresenceTracker {
     private readonly lastSeen = new Map<string, number>();
     private readonly lastIp = new Map<string, string>();
+    private readonly lastProbe = new Map<string, number>();
 
     /** @param graceMs - how long a device stays present after it was last seen */
     public constructor(private readonly graceMs: number) {}
@@ -93,6 +94,21 @@ export class PresenceTracker {
         if (ip) {
             this.lastIp.set(mac, ip);
         }
+    }
+
+    /** Every device seen so far (or restored from a previous run). */
+    public known(): string[] {
+        return [...this.lastSeen.keys()];
+    }
+
+    /** Remembers when a device was probed, so the next poll probes the others first. */
+    public noteProbe(mac: string, now: number): void {
+        this.lastProbe.set(mac, now);
+    }
+
+    /** When a device was last probed; 0 if never. */
+    public probedAt(mac: string): number {
+        return this.lastProbe.get(mac) ?? 0;
     }
 
     /** Last known address of a device. */

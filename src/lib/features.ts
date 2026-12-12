@@ -29,7 +29,7 @@ export interface FeatureContext {
 
 const text = (name: string): StateSpec => ({ name, type: 'string', role: 'text' });
 const json = (name: string): StateSpec => ({ name, type: 'string', role: 'json' });
-const indicator = (name: string, role = 'indicator'): StateSpec => ({ name, type: 'boolean', role });
+export const indicator = (name: string, role = 'indicator'): StateSpec => ({ name, type: 'boolean', role });
 const num = (name: string, unit?: string, role = 'value'): StateSpec => ({
     name,
     type: 'number',
@@ -44,6 +44,15 @@ export const button = (name: string): StateSpec => ({
     read: false,
     write: true,
 });
+/** Writes the inverse reachability state used by ioBroker's type detector. */
+function unreachable(w: ObjectWriter, p: string, reachable: boolean | undefined): Promise<void> {
+    return w.state(
+        `${p}.unreachable`,
+        indicator('Not reachable', 'indicator.maintenance.unreach'),
+        reachable === undefined ? undefined : !reachable,
+    );
+}
+
 export const toggle = (name: string, role = 'switch'): StateSpec => ({ name, type: 'boolean', role, write: true });
 
 /**
@@ -200,11 +209,9 @@ export async function pollGateways(ctx: FeatureContext): Promise<void> {
         await w.channel(p, toStr(g.name) || key);
         const status = toStr(g.status);
         await w.state(`${p}.status`, text('Status'), status);
-        await w.state(
-            `${p}.online`,
-            indicator('Online', 'indicator.reachable'),
-            status === undefined ? undefined : !GATEWAY_DOWN.test(status),
-        );
+        const online = status === undefined ? undefined : !GATEWAY_DOWN.test(status);
+        await w.state(`${p}.online`, indicator('Online', 'indicator.reachable'), online);
+        await unreachable(w, p, online);
         await w.state(`${p}.substatus`, text('Sub-status'), toStr(g.substatus));
         // With every probe lost, pfSense reports a delay of 0: that is no measurement, so latency is left as it was.
         const measured = (toNumber(g.loss) ?? 0) < 100;
@@ -409,9 +416,11 @@ export async function pollNetwork(
             .filter(d => d.enabled && !sightings.get(d.mac)?.online && opts.tracker.inGrace(d.mac, ctx.now))
             .map(d => ({ mac: d.mac, ip: sightings.get(d.mac)?.ip ?? opts.tracker.ipOf(d.mac) }))
             .filter((c): c is { mac: string; ip: string } => !!c.ip)
+            .sort((a, b) => opts.tracker.probedAt(a.mac) - opts.tracker.probedAt(b.mac))
             .slice(0, MAX_PROBES_PER_POLL);
         const replied = new Set<string>();
         for (const c of candidates) {
+            opts.tracker.noteProbe(c.mac, ctx.now);
             if (await opts.probe(c.ip)) {
                 replied.add(c.mac);
             }
@@ -422,8 +431,12 @@ export async function pollNetwork(
                 arp = again;
             }
             sightings = collectSightings(Array.isArray(leases) ? leases : [], Array.isArray(arp) ? arp : [], ifaceIds);
-            for (const mac of replied) {
-                const s = sightings.get(mac) ?? { mac, online: false, ip: candidates.find(c => c.mac === mac)?.ip };
+            for (const { mac, ip } of candidates) {
+                // An address that now belongs to another host cannot confirm the original host's presence.
+                if (!replied.has(mac) || [...sightings.values()].some(s => s.mac !== mac && s.online && s.ip === ip)) {
+                    continue;
+                }
+                const s = sightings.get(mac) ?? { mac, online: false, ip };
                 s.online = true;
                 sightings.set(mac, s);
             }
@@ -475,6 +488,11 @@ export async function pollNetwork(
                 devices.set(s.mac, { name: s.hostname || s.mac, interface: '', keepUserName: true });
             }
         }
+        for (const mac of opts.tracker.known()) {
+            if (!devices.has(mac) && !opts.watched.some(d => d.mac === mac)) {
+                devices.set(mac, { name: mac, interface: '', keepUserName: true });
+            }
+        }
     }
     if (devices.size) {
         await w.folder('devices', 'Devices');
@@ -487,8 +505,13 @@ export async function pollNetwork(
         }
         const p = `devices.${macId(mac)}`;
         await w.device(p, d.name, { mac }, d.keepUserName);
-        const { present, lastSeen } = opts.tracker.update(mac, !!s?.online, ctx.now);
+        // Positive sightings are usable even if ARP failed. Only mark a host absent with a valid ARP table.
+        const { present, lastSeen } =
+            s?.online || Array.isArray(arp)
+                ? opts.tracker.update(mac, !!s?.online, ctx.now)
+                : { present: undefined, lastSeen: undefined };
         await w.state(`${p}.present`, indicator('Present', 'indicator.reachable'), present);
+        await unreachable(w, p, present);
         await w.state(`${p}.lastSeen`, { name: 'Last seen', type: 'number', role: 'date' }, lastSeen);
         await w.state(`${p}.mac`, { name: 'MAC address', type: 'string', role: 'info.mac' }, mac);
         await w.state(`${p}.ip`, { name: 'IP address', type: 'string', role: 'info.ip' }, s?.ip);
@@ -594,11 +617,9 @@ export async function pollVpn(ctx: FeatureContext): Promise<void> {
             await w.state(`${p}.status`, text('Status'), toStr(c.status));
             await w.state(`${p}.state`, text('State'), state);
             await w.state(`${p}.stateDetail`, text('State detail'), toStr(c.state_detail));
-            await w.state(
-                `${p}.connected`,
-                indicator('Connected', 'indicator.reachable'),
-                state === undefined ? undefined : /^connected$/i.test(state),
-            );
+            const connected = state === undefined ? undefined : /^connected$/i.test(state);
+            await w.state(`${p}.connected`, indicator('Connected', 'indicator.reachable'), connected);
+            await unreachable(w, p, connected);
             await w.state(`${p}.connectedSince`, text('Connected since'), toStr(c.connect_time));
             await w.state(`${p}.virtualAddress`, text('Tunnel address'), toStr(c.virtual_addr));
             await w.state(`${p}.remoteHost`, text('Remote host'), toStr(c.remote_host));
@@ -641,11 +662,13 @@ export async function pollVpn(ctx: FeatureContext): Promise<void> {
                 await w.state(`${pp}.description`, text('Description'), toStr(peer.descr));
                 await w.state(`${pp}.publicKey`, text('Public key'), toStr(peer.public_key));
                 await w.state(`${pp}.endpoint`, text('Endpoint'), toStr(peer.endpoint));
+                const connected = hs === undefined ? undefined : hs > nowS - WG_HANDSHAKE_WINDOW_S;
                 await w.state(
                     `${pp}.connected`,
                     indicator('Connected (recent handshake)', 'indicator.reachable'),
-                    hs === undefined ? undefined : hs > nowS - WG_HANDSHAKE_WINDOW_S,
+                    connected,
                 );
+                await unreachable(w, pp, connected);
                 await w.state(
                     `${pp}.latestHandshake`,
                     { name: 'Latest handshake', type: 'number', role: 'date' },
@@ -684,11 +707,9 @@ export async function pollVpn(ctx: FeatureContext): Promise<void> {
             await w.state(`${p}.enabled`, indicator('Enabled'), t.disabled === undefined ? undefined : !t.disabled);
             await w.state(`${p}.remoteGateway`, text('Remote gateway'), toStr(t.remote_gateway));
             await w.state(`${p}.state`, text('IKE state'), state ?? (Array.isArray(sas) ? 'DOWN' : undefined));
-            await w.state(
-                `${p}.connected`,
-                indicator('Connected', 'indicator.reachable'),
-                Array.isArray(sas) ? state === 'ESTABLISHED' : undefined,
-            );
+            const connected = Array.isArray(sas) ? state === 'ESTABLISHED' : undefined;
+            await w.state(`${p}.connected`, indicator('Connected', 'indicator.reachable'), connected);
+            await unreachable(w, p, connected);
             await w.state(
                 `${p}.establishedFor`,
                 num('Established for', 's'),
@@ -759,8 +780,8 @@ export function ruleMatches(rule: T.FirewallRule, filter: string): boolean {
     return (rule.descr ?? '').toLowerCase().includes(filter.toLowerCase());
 }
 
-/** Firewall rules, keyed by tracker, each with an enable switch. */
-export async function pollFirewallRules(ctx: FeatureContext, filter: string): Promise<void> {
+/** Firewall rules, keyed by tracker, with optional rule switching. */
+export async function pollFirewallRules(ctx: FeatureContext, filter: string, switching = false): Promise<void> {
     const { w } = ctx;
     const rules = await ctx.fetch<T.FirewallRule[]>('/api/v2/firewall/rules');
     if (!Array.isArray(rules)) {
@@ -786,7 +807,7 @@ export async function pollFirewallRules(ctx: FeatureContext, filter: string): Pr
         await w.state(`${p}.floating`, indicator('Floating rule'), toBool(r.floating));
         await w.state(
             `${p}.enabled`,
-            toggle('Rule enabled', 'switch.enable'),
+            switching ? toggle('Rule enabled', 'switch.enable') : indicator('Rule enabled'),
             r.disabled === undefined ? true : !r.disabled,
         );
     }
@@ -818,7 +839,7 @@ export async function pollFirewallAliases(ctx: FeatureContext): Promise<void> {
 }
 
 /** Whether firewall changes are waiting to be applied, and the apply button. */
-export async function pollFirewallPending(ctx: FeatureContext): Promise<void> {
+export async function pollFirewallPending(ctx: FeatureContext, allowApply = false): Promise<void> {
     const a = await ctx.fetch<T.FirewallApply>('/api/v2/firewall/apply');
     if (!a) {
         return;
@@ -829,5 +850,7 @@ export async function pollFirewallPending(ctx: FeatureContext): Promise<void> {
         indicator('Changes waiting to be applied'),
         a.applied === undefined ? undefined : !a.applied,
     );
-    await ctx.w.defineState('firewall.apply', button('Apply pending firewall changes'));
+    if (allowApply) {
+        await ctx.w.defineState('firewall.apply', button('Apply pending firewall changes'));
+    }
 }

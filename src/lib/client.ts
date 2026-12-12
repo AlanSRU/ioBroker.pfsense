@@ -98,6 +98,9 @@ export function certFingerprint(raw: Buffer): string {
     return normalizeFingerprint(createHash('sha256').update(raw).digest('hex'));
 }
 
+/** Maximum size of a firewall response buffered in memory. */
+export const MAX_RESPONSE_BYTES = 32 * 1024 * 1024;
+
 /**
  * HTTPS agent that pins the server certificate by its SHA-256 fingerprint.
  *
@@ -219,7 +222,17 @@ export class PfSenseClient {
                 },
                 res => {
                     const chunks: Buffer[] = [];
-                    res.on('data', (c: Buffer) => chunks.push(c));
+                    let size = 0;
+                    res.on('data', (chunk: Buffer) => {
+                        size += chunk.length;
+                        if (size > MAX_RESPONSE_BYTES) {
+                            res.destroy(
+                                new ApiError('server', `Reply larger than ${MAX_RESPONSE_BYTES / 1048576} MiB`),
+                            );
+                            return;
+                        }
+                        chunks.push(chunk);
+                    });
                     res.on('error', err => reject(classifyNetworkError(err)));
                     res.on('end', () => {
                         try {

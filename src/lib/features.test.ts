@@ -18,6 +18,7 @@ const ROLES: Record<string, { types: string[]; read?: boolean; write?: boolean }
     'indicator.reachable': { types: ['boolean'], read: true, write: false },
     'indicator.working': { types: ['boolean'], read: true, write: false },
     'indicator.maintenance': { types: ['boolean'], read: true, write: false },
+    'indicator.maintenance.unreach': { types: ['boolean'], read: true, write: false },
     value: { types: ['number'], read: true, write: false },
     'value.temperature': { types: ['number'], read: true, write: false },
     button: { types: ['boolean'], read: false, write: true },
@@ -222,6 +223,8 @@ describe('features', () => {
         it('tracks presence from ARP and lease state', () => {
             expect(fa.states.get('devices.aa_bb_cc_00_00_01.present')).to.equal(true);
             expect(fa.states.get('devices.aa_bb_cc_00_00_02.present')).to.equal(false);
+            expect(fa.states.get('devices.aa_bb_cc_00_00_01.unreachable')).to.equal(false);
+            expect(fa.states.get('devices.aa_bb_cc_00_00_02.unreachable')).to.equal(true);
             expect(fa.states.get('devices.aa_bb_cc_00_00_01.interface')).to.equal('lan');
             // the firewall's own interface MAC (permanent ARP entry) is not a host
             expect(fa.objects.has('devices.bc_24_11_00_00_02')).to.equal(false);
@@ -231,12 +234,16 @@ describe('features', () => {
             expect(fa.states.get('vpn.openvpn.servers.server1.clientCount')).to.equal(1);
             expect(fa.states.get('vpn.openvpn.clients.client2.connected')).to.equal(true);
             expect(fa.states.get('vpn.ipsec.con1.connected')).to.equal(true);
+            expect(fa.states.get('vpn.openvpn.clients.client2.unreachable')).to.equal(false);
+            expect(fa.states.get('vpn.ipsec.con1.unreachable')).to.equal(false);
             expect(fa.states.get('vpn.wireguard.tun_wg0.up')).to.equal(true);
             expect(fa.states.get('vpn.wireguard.tun_wg0.peers.Abc_def_ghiJKLmn.connected')).to.equal(false);
+            expect(fa.states.get('vpn.wireguard.tun_wg0.peers.Abc_def_ghiJKLmn.unreachable')).to.equal(true);
         });
 
         it('does not report a latency for a gateway with every probe lost', () => {
             expect(fa.states.get('gateways.TEST_DEAD.online')).to.equal(false);
+            expect(fa.states.get('gateways.TEST_DEAD.unreachable')).to.equal(true);
             expect(fa.states.get('gateways.TEST_DEAD.packetLoss')).to.equal(100);
             expect(fa.objects.has('gateways.TEST_DEAD.latency')).to.equal(false);
             expect(fa.states.get('gateways.WAN_DHCP.latency')).to.equal(0.42);
@@ -252,6 +259,21 @@ describe('features', () => {
         it('keys rules by tracker and maps disabled to enabled=false', () => {
             expect(fa.states.get('firewall.rules.1000000101.enabled')).to.equal(true);
             expect(fa.states.get('firewall.rules.1000000102.enabled')).to.equal(false);
+        });
+
+        it('only makes the rules and apply control writable when explicitly allowed', async () => {
+            const fa = new FakeAdapter();
+            const ctx = ctxFor(fa, fixtureData());
+            const rule = 'firewall.rules.1000000102.enabled';
+            await F.pollFirewallRules(ctx, '');
+            await F.pollFirewallPending(ctx);
+            expect(fa.objects.get(rule)?.common).to.include({ write: false, role: 'indicator' });
+            expect(fa.objects.has('firewall.apply')).to.equal(false);
+
+            await F.pollFirewallRules(ctxFor(fa, fixtureData()), '', true);
+            await F.pollFirewallPending(ctx, true);
+            expect(fa.objects.get(rule)?.common).to.include({ write: true, role: 'switch.enable' });
+            expect(fa.objects.has('firewall.apply')).to.equal(true);
         });
 
         it('skips CARP when there are no CARP VIPs', () => {
@@ -411,6 +433,45 @@ describe('features', () => {
                 expect(fa.states.get('devices.aa_bb_cc_00_00_01.lastSeen')).to.equal(60_000);
             });
 
+            it('keeps last-seen and presence when ARP is unavailable', async () => {
+                const fa = new FakeAdapter();
+                const tracker = new PresenceTracker(120_000);
+                await F.pollNetwork(ctxFor(fa, fixtureData(), 1), opts(tracker));
+
+                const unavailable = quiet();
+                delete unavailable['/api/v2/diagnostics/arp_table'];
+                await F.pollNetwork(ctxFor(fa, unavailable, 200_000), opts(tracker));
+                expect(fa.states.get('devices.aa_bb_cc_00_00_01.present')).to.equal(true);
+                expect(fa.states.get('devices.aa_bb_cc_00_00_01.lastSeen')).to.equal(1);
+            });
+
+            it('reports a disappeared auto-tracked host away after its grace period', async () => {
+                const fa = new FakeAdapter();
+                const tracker = new PresenceTracker(120_000);
+                const trackAll = { watched: [], trackAll: true, tracker };
+                await F.pollNetwork(ctxFor(fa, fixtureData(), 1), trackAll);
+                await F.pollNetwork(ctxFor(fa, quiet(), 200_000), trackAll);
+                expect(fa.states.get('devices.aa_bb_cc_00_00_01.present')).to.equal(false);
+            });
+
+            it('ignores a ping reply from an IP reassigned to another host', async () => {
+                const fa = new FakeAdapter();
+                const tracker = new PresenceTracker(120_000);
+                await F.pollNetwork(ctxFor(fa, fixtureData(), 1), opts(tracker));
+
+                const data = quiet();
+                await F.pollNetwork(
+                    ctxFor(fa, data, 60_000),
+                    opts(tracker, ip => {
+                        data['/api/v2/diagnostics/arp_table'] = [
+                            { ip_address: ip, mac_address: 'aa:bb:cc:00:00:03', interface: 'LAN' },
+                        ];
+                        return Promise.resolve(true);
+                    }),
+                );
+                expect(fa.states.get('devices.aa_bb_cc_00_00_01.lastSeen')).to.equal(1);
+            });
+
             it('reports the device away once the grace period ends without an answer', async () => {
                 const fa = new FakeAdapter();
                 const tracker = new PresenceTracker(120_000);
@@ -454,6 +515,17 @@ describe('features', () => {
                     },
                 });
                 expect(calls).to.equal(F.MAX_PROBES_PER_POLL);
+                const nextTurn: string[] = [];
+                await F.pollNetwork(ctxFor(fa, fixtureData(), 55_000), {
+                    watched: many,
+                    trackAll: false,
+                    tracker,
+                    probe: ip => {
+                        nextTurn.push(ip);
+                        return Promise.resolve(false);
+                    },
+                });
+                expect(nextTurn).to.deep.equal(['10.0.0.13', '10.0.0.14', '10.0.0.15']);
                 let seenCalls = 0;
                 await F.pollNetwork(
                     ctxFor(fa, fixtureData(), 60_000),

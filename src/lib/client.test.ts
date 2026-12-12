@@ -4,6 +4,7 @@ import {
     ApiError,
     type ClientOptions,
     fetchFingerprint,
+    MAX_RESPONSE_BYTES,
     normalizeFingerprint,
     parseResponse,
     PfSenseClient,
@@ -46,6 +47,20 @@ describe('PfSenseClient', () => {
         const v = await make().get<{ version: string }>('/api/v2/system/version');
         expect(v.version).to.equal('2.8.1-RELEASE');
         expect(mock.requests[0].headers['x-api-key']).to.equal(API_KEY);
+    });
+
+    it('rejects an oversized response', async () => {
+        mock.handlers['GET /api/v2/system/version'] = () => ({
+            status: 200,
+            body: 'x'.repeat(MAX_RESPONSE_BYTES + 1),
+            raw: true,
+        });
+        const err = await make()
+            .get('/api/v2/system/version')
+            .catch((e: unknown) => e);
+        expect(err).to.be.instanceOf(ApiError);
+        expect((err as ApiError).kind).to.equal('server');
+        expect((err as ApiError).message).to.include('Reply larger');
     });
 
     it('passes query filters', async () => {

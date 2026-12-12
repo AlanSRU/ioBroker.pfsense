@@ -3,6 +3,19 @@
     "name": "pfsense",
     "version": "0.2.1",
     "news": {
+      "0.3.0": {
+        "en": "Breaking: switching rules and applying firewall changes need the new setting \"Allow switching firewall rules on and off\", and the alias script commands need \"Allow adding and removing alias entries\" (both off by default); service control is off for new instances. Fixes from a code review: safer connection test, strict switch values, commands run in turn and before polls, rule changes read back, presence fixes, new unreachable states",
+        "de": "Achtung: Das Schalten von Regeln und Übernehmen von Firewall-Änderungen erfordert die neue Einstellung \"Ein- und Ausschalten von Firewall-Regeln erlauben\", die Skriptbefehle für Aliase erfordern \"Hinzufügen und Entfernen von Alias-Einträgen erlauben\" (beide standardmäßig aus); Dienststeuerung ist bei neuen Instanzen aus. Korrekturen aus einem Code-Review: sicherer Verbindungstest, strenge Schalterwerte, Befehle nacheinander und vor Abfragen, Regeländerungen werden zurückgelesen, Anwesenheitskorrekturen, neue unreachable-Zustände",
+        "ru": "Важно: для переключения правил и применения изменений брандмауэра нужна новая настройка \"Разрешить включение и отключение правил брандмауэра\", а скриптовым командам для псевдонимов — \"Разрешить добавление и удаление записей псевдонимов\" (обе по умолчанию выключены); управление службами отключено для новых экземпляров. Исправления по итогам ревью кода: более безопасная проверка соединения, строгие значения переключателей, команды по очереди и раньше опросов, проверка изменений правил, исправления присутствия, новые состояния unreachable",
+        "pt": "Importante: alternar regras e aplicar alterações do firewall exige a nova opção \"Permitir ativar e desativar regras de firewall\", e os comandos de script para aliases exigem \"Permitir adicionar e remover entradas de aliases\" (ambas desligadas por omissão); o controlo de serviços fica desligado em novas instâncias. Correções de uma revisão de código: teste de ligação mais seguro, valores de interruptor estritos, comandos em sequência e antes das consultas, alterações de regras verificadas, correções de presença, novos estados unreachable",
+        "nl": "Let op: regels schakelen en firewallwijzigingen toepassen vereist de nieuwe instelling \"In- en uitschakelen van firewallregels toestaan\", en de scriptopdrachten voor aliassen vereisen \"Toevoegen en verwijderen van alias-items toestaan\" (beide standaard uit); servicebesturing staat uit bij nieuwe instanties. Correcties uit een codereview: veiligere verbindingstest, strikte schakelwaarden, opdrachten na elkaar en vóór peilingen, regelwijzigingen worden teruggelezen, aanwezigheidscorrecties, nieuwe unreachable-states",
+        "fr": "Important : basculer les règles et appliquer les modifications du pare-feu nécessite le nouveau réglage « Autoriser l'activation et la désactivation des règles de pare-feu », et les commandes de script pour les alias nécessitent « Autoriser l'ajout et la suppression d'entrées d'alias » (tous deux désactivés par défaut) ; le contrôle des services est désactivé pour les nouvelles instances. Corrections issues d'une revue de code : test de connexion plus sûr, valeurs d'interrupteur strictes, commandes tour à tour et avant les interrogations, modifications de règles relues, corrections de présence, nouveaux états unreachable",
+        "it": "Importante: attivare o disattivare le regole e applicare le modifiche del firewall richiede la nuova impostazione \"Consenti di attivare e disattivare le regole del firewall\", e i comandi script per gli alias richiedono \"Consenti di aggiungere e rimuovere voci degli alias\" (entrambe disattivate per impostazione predefinita); il controllo dei servizi è disattivato nelle nuove istanze. Correzioni da una revisione del codice: test di connessione più sicuro, valori degli interruttori rigorosi, comandi in ordine e prima delle interrogazioni, modifiche alle regole verificate, correzioni della presenza, nuovi stati unreachable",
+        "es": "Importante: cambiar reglas y aplicar cambios del firewall requiere el nuevo ajuste \"Permitir activar y desactivar reglas de firewall\", y los comandos de script para alias requieren \"Permitir añadir y quitar entradas de alias\" (ambos desactivados por defecto); el control de servicios está desactivado en instancias nuevas. Correcciones de una revisión de código: prueba de conexión más segura, valores de interruptor estrictos, comandos por turnos y antes de los sondeos, cambios de reglas verificados, correcciones de presencia, nuevos estados unreachable",
+        "pl": "Uwaga: przełączanie reguł i stosowanie zmian zapory wymaga nowego ustawienia \"Zezwalaj na włączanie i wyłączanie reguł zapory sieciowej\", a polecenia skryptowe dla aliasów wymagają \"Zezwalaj na dodawanie i usuwanie wpisów aliasów\" (oba domyślnie wyłączone); sterowanie usługami jest wyłączone w nowych instancjach. Poprawki z przeglądu kodu: bezpieczniejszy test połączenia, ścisłe wartości przełączników, polecenia po kolei i przed odpytywaniem, weryfikacja zmian reguł, poprawki obecności, nowe stany unreachable",
+        "uk": "Важливо: для перемикання правил і застосування змін брандмауера потрібне нове налаштування \"Дозволити вмикання та вимикання правил брандмауера\", а скриптовим командам для псевдонімів — \"Дозволити додавання та видалення записів псевдонімів\" (обидва типово вимкнені); керування службами вимкнено для нових екземплярів. Виправлення за результатами рев'ю коду: безпечніша перевірка з'єднання, суворі значення перемикачів, команди по черзі та перед опитуваннями, перевірка змін правил, виправлення присутності, нові стани unreachable",
+        "zh-cn": "重要：切换规则和应用防火墙更改需要新设置“允许启用和停用防火墙规则”，别名的脚本命令需要“允许添加和删除别名条目”（默认均关闭）；新实例默认关闭服务控制。代码审查后的修复：更安全的连接测试、严格的开关值、命令依次执行并优先于轮询、回读规则更改、在线状态修复、新的 unreachable 状态"
+      },
       "0.2.1": {
         "en": "DHCP pool utilization per interface; adapter requires admin >= 7.8.23 now (0.2.0 was not published to npm)",
         "de": "DHCP-Pool-Auslastung pro Schnittstelle; Adapter benötigt jetzt admin >= 7.8.23 (0.2.0 wurde nicht auf npm veröffentlicht)",
@@ -133,7 +146,7 @@
     "enableInterfaces": true,
     "enableGateways": true,
     "enableServices": true,
-    "allowServiceControl": true,
+    "allowServiceControl": false,
     "enableNetwork": true,
     "trackAllHosts": false,
     "presenceGrace": 180,
@@ -142,8 +155,10 @@
     "enableVpn": true,
     "enableCarp": true,
     "enableFirewallRules": false,
+    "allowRuleSwitching": false,
     "ruleFilter": "",
     "enableAliases": false,
+    "allowAliasChanges": false,
     "allowPowerControl": false
   },
   "objects": [],

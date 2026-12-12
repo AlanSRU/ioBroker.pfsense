@@ -13,6 +13,9 @@ describe('config', () => {
         expect(settings!.client.port).to.equal(443);
         expect(settings!.intervals.fast).to.equal(10_000);
         expect(settings!.firewallRules).to.equal(false);
+        expect(settings!.ruleSwitching).to.equal(false);
+        expect(settings!.aliasChanges).to.equal(false);
+        expect(settings!.serviceControl).to.equal(false);
         expect(settings!.powerControl).to.equal(false);
     });
 

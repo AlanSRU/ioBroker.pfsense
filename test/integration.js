@@ -6,7 +6,7 @@ const { expect } = require('chai');
 process.env.TS_NODE_PROJECT = path.join(__dirname, '..', 'tsconfig.json');
 process.env.TS_NODE_TRANSPILE_ONLY = 'TRUE';
 require('ts-node/register');
-const { MockPfSense, API_KEY, CERT_FINGERPRINT } = require('./mock-pfsense.ts');
+const { MockPfSense, API_KEY, CERT_FINGERPRINT, envelope } = require('./mock-pfsense.ts');
 const { fixtureData } = require('./fixtures/data.ts');
 
 /** Waits until `check` returns a truthy value or the time is up. */
@@ -51,7 +51,10 @@ tests.integration(path.join(__dirname, '..'), {
                         intervalFast: 5,
                         intervalStatus: 10,
                         enableFirewallRules: true,
+                        allowRuleSwitching: true,
+                        allowServiceControl: true,
                         enableAliases: true,
+                        allowAliasChanges: true,
                         presenceDevices: [{ enabled: true, name: 'Phone', mac: 'aa:bb:cc:00:00:01', interface: '' }],
                     },
                 });
@@ -68,6 +71,7 @@ tests.integration(path.join(__dirname, '..'), {
                 const until = (id, expected) => waitFor(async () => (await valueOf(id)) === expected);
                 await until('pfsense.0.system.version', '2.8.1-RELEASE');
                 await until('pfsense.0.devices.aa_bb_cc_00_00_01.present', true);
+                await waitFor(() => harness.objects.getObjectAsync('pfsense.0.devices.aa_bb_cc_00_00_01.unreachable'));
                 await until('pfsense.0.interfaces.wan.up', true);
                 // the rule switch is false both as default and as polled value: wait for its description first
                 await until('pfsense.0.firewall.rules.1000000102.description', 'Block kids tablet [iob]');
@@ -84,7 +88,15 @@ tests.integration(path.join(__dirname, '..'), {
 
             it('switches a firewall rule by tracker and applies', async function () {
                 this.timeout(20000);
-                await harness.states.setStateAsync('pfsense.0.firewall.rules.1000000102.enabled', { val: true, ack: false });
+                mock.handlers['PATCH /api/v2/firewall/rule'] = ({ body }) => {
+                    const rule = mock.data['/api/v2/firewall/rules'][body.id];
+                    rule.disabled = body.disabled;
+                    return envelope(200, 'ok', rule);
+                };
+                await harness.states.setStateAsync('pfsense.0.firewall.rules.1000000102.enabled', {
+                    val: true,
+                    ack: false,
+                });
                 const patch = await waitFor(() => mock.calls('PATCH', '/api/v2/firewall/rule')[0]);
                 expect(patch.body).to.deep.equal({ id: 1, disabled: false });
                 await waitFor(() => mock.calls('POST', '/api/v2/firewall/apply')[0]);
@@ -93,6 +105,29 @@ tests.integration(path.join(__dirname, '..'), {
                     return s && s.ack ? s : undefined;
                 });
                 expect(st.val).to.equal(true);
+            });
+
+            it('reports when the firewall acknowledges a rule change without persisting it', async function () {
+                this.timeout(20000);
+                const path = 'PATCH /api/v2/firewall/rule';
+                const previousHandler = mock.handlers[path];
+                const tracker = 1000000102;
+                const rule = mock.data['/api/v2/firewall/rules'].find(rule => rule.tracker === tracker);
+                mock.handlers[path] = ({ body }) => envelope(200, 'ok', body);
+                try {
+                    const reply = await new Promise(resolve =>
+                        harness.sendTo('pfsense.0', 'setRuleEnabled', { tracker, enabled: rule.disabled }, resolve),
+                    );
+                    expect(reply.error).to.include('did not change');
+                } finally {
+                    mock.handlers[path] = previousHandler;
+                }
+            });
+
+            it('rejects settings-only connection tests from adapter scripts', async function () {
+                this.timeout(20000);
+                const reply = await new Promise(resolve => harness.sendTo('pfsense.0', 'testConnection', {}, resolve));
+                expect(reply.error).to.include('only available from the instance settings');
             });
 
             it('answers sendTo commands', async function () {
@@ -106,6 +141,22 @@ tests.integration(path.join(__dirname, '..'), {
 
                 const unknown = await new Promise(resolve => harness.sendTo('pfsense.0', 'nope', {}, resolve));
                 expect(unknown).to.have.property('error');
+            });
+
+            it('allows alias changes when explicitly enabled', async function () {
+                this.timeout(20000);
+                const alias = 'blocked_hosts';
+                const entry = '10.9.0.151';
+                mock.handlers['PATCH /api/v2/firewall/alias'] = ({ body }) => envelope(200, 'ok', { name: alias, ...body });
+                const reply = await new Promise(resolve =>
+                    harness.sendTo('pfsense.0', 'aliasAddEntry', { alias, entry }, resolve),
+                );
+                expect(reply).to.deep.equal({ result: { name: alias, entries: ['10.9.0.150', entry] } });
+                expect(mock.calls('PATCH', '/api/v2/firewall/alias')[0].body).to.deep.equal({
+                    id: 0,
+                    address: ['10.9.0.150', entry],
+                    detail: ['tablet', 'Added by ioBroker'],
+                });
             });
 
             it('retries an endpoint on the next poll after a transient server error', async function () {
@@ -125,7 +176,6 @@ tests.integration(path.join(__dirname, '..'), {
 
             it('reports the connection down while the status endpoint is refused, and recovers', async function () {
                 this.timeout(60000);
-                const { envelope } = require('./mock-pfsense.ts');
                 mock.handlers['GET /api/v2/status/system'] = () => envelope(403, 'Forbidden', []);
                 await waitFor(async () => (await harness.states.getStateAsync('pfsense.0.info.connection'))?.val === false, 45000);
                 // the rest of the status tier keeps being polled
@@ -157,6 +207,44 @@ tests.integration(path.join(__dirname, '..'), {
                 await mock.stop();
                 await waitFor(async () => (await harness.states.getStateAsync('pfsense.0.info.connection'))?.val === false, 55000);
             });
+        });
+
+        suite('with read-only aliases', getHarness => {
+            const mock = new MockPfSense();
+
+            it('polls aliases and refuses both write commands by default', async function () {
+                this.timeout(30000);
+                mock.data = fixtureData();
+                const port = await mock.start();
+                const harness = getHarness();
+                await harness.changeAdapterConfig('pfsense', {
+                    native: {
+                        host: '127.0.0.1',
+                        port,
+                        tlsMode: 'fingerprint',
+                        certFingerprint: CERT_FINGERPRINT,
+                        apiKey: API_KEY,
+                        enableAliases: true,
+                    },
+                });
+                await harness.startAdapterAndWait(true);
+                await waitFor(async () => {
+                    const entries = await harness.states.getStateAsync('pfsense.0.firewall.aliases.blocked_hosts.entries');
+                    return entries?.val === '["10.9.0.150"]';
+                });
+
+                for (const command of ['aliasAddEntry', 'aliasRemoveEntry']) {
+                    const entry = command === 'aliasAddEntry' ? '10.9.0.151' : '10.9.0.150';
+                    const reply = await new Promise(resolve =>
+                        harness.sendTo('pfsense.0', command, { alias: 'blocked_hosts', entry }, resolve),
+                    );
+                    expect(reply.error).to.include('Changing alias entries is not allowed');
+                }
+                expect(mock.calls('PATCH', '/api/v2/firewall/alias')).to.be.empty;
+                expect(mock.calls('POST', '/api/v2/firewall/apply')).to.be.empty;
+            });
+
+            after(() => mock.stop());
         });
     },
 });
