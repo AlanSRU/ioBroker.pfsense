@@ -222,7 +222,7 @@ the connection is back.
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
-### **WORK IN PROGRESS**
+### 0.3.0 (2026-12-12)
 
 - (Alan Paris) **Breaking:** switching firewall rules (by state or by script) and applying firewall changes need the new
   setting "Allow switching firewall rules on and off" (off by default); without it the rules are read-only.

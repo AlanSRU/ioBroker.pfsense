@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "pfsense",
-    "version": "0.2.1",
+    "version": "0.3.0",
     "news": {
       "0.3.0": {
         "en": "Breaking: switching rules and applying firewall changes need the new setting \"Allow switching firewall rules on and off\", and the alias script commands need \"Allow adding and removing alias entries\" (both off by default); service control is off for new instances. Fixes from a code review: safer connection test, strict switch values, commands run in turn and before polls, rule changes read back, presence fixes, new unreachable states",
