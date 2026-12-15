@@ -73,6 +73,17 @@ async function pollEverything(fa: FakeAdapter, data = fixtureData(), now = Date.
     return ctx;
 }
 
+describe('uniqueKeys', () => {
+    it('never gives a duplicate the id of another item', () => {
+        const keys = F.uniqueKeys(['a', 'a', 'a_2', 'A'], n => n).map(([k]) => k);
+        expect(keys).to.deep.equal(['a', 'a_3', 'a_2', 'A_4']);
+    });
+
+    it('keeps the plain suffixes when nothing collides', () => {
+        expect(F.uniqueKeys(['x', 'y', 'x'], n => n).map(([k]) => k)).to.deep.equal(['x', 'y', 'x_2']);
+    });
+});
+
 describe('features', () => {
     describe('object tree audit (E3009 and roles)', () => {
         let fa: FakeAdapter;
@@ -550,6 +561,21 @@ describe('features', () => {
             expect(fa.objects.has('firewall.rules.1000000102')).to.equal(true);
             expect(fa.objects.has('firewall.rules.1000000101')).to.equal(false);
         });
+    });
+
+    it('keeps state names the user changed, but channel names follow the firewall', async () => {
+        const fa = new FakeAdapter();
+        const common = (id: string): ioBroker.StateCommon => {
+            const obj = fa.objects.get(id);
+            expect(obj, id).to.not.equal(undefined);
+            return (obj as ioBroker.SettableObject).common as ioBroker.StateCommon;
+        };
+        await pollEverything(fa);
+        common('system.uptime').name = 'My uptime';
+        common('interfaces.wan').name = 'My WAN';
+        await pollEverything(fa);
+        expect(common('system.uptime').name).to.equal('My uptime');
+        expect(common('interfaces.wan').name).to.not.equal('My WAN');
     });
 
     it('parseWatched drops invalid and duplicate rows', () => {

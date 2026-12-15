@@ -52,6 +52,7 @@ tests.integration(path.join(__dirname, '..'), {
                         intervalStatus: 10,
                         enableFirewallRules: true,
                         allowRuleSwitching: true,
+                        ruleFilter: '[iob]',
                         allowServiceControl: true,
                         enableAliases: true,
                         allowAliasChanges: true,
@@ -139,6 +140,14 @@ tests.integration(path.join(__dirname, '..'), {
                 const call = mock.calls('POST', '/api/v2/services/wake_on_lan/send')[0];
                 expect(call.body).to.deep.equal({ interface: 'lan', mac_addr: 'aa:bb:cc:00:00:01' });
 
+                // a rule outside "Only rules whose description contains" cannot be switched
+                const patches = mock.calls('PATCH', '/api/v2/firewall/rule').length;
+                const filtered = await new Promise(resolve =>
+                    harness.sendTo('pfsense.0', 'setRuleEnabled', { tracker: 1000000101, enabled: false }, resolve),
+                );
+                expect(filtered.error).to.match(/does not match/);
+                expect(mock.calls('PATCH', '/api/v2/firewall/rule')).to.have.length(patches);
+
                 const unknown = await new Promise(resolve => harness.sendTo('pfsense.0', 'nope', {}, resolve));
                 expect(unknown).to.have.property('error');
             });
@@ -207,6 +216,46 @@ tests.integration(path.join(__dirname, '..'), {
                 await mock.stop();
                 await waitFor(async () => (await harness.states.getStateAsync('pfsense.0.info.connection'))?.val === false, 55000);
             });
+        });
+
+        suite('after features are switched off', getHarness => {
+            const mock = new MockPfSense();
+
+            it('leaves no controls that would be ignored', async function () {
+                this.timeout(30000);
+                mock.data = fixtureData();
+                const port = await mock.start();
+                const harness = getHarness();
+                // what a run with CARP, network and services enabled left behind
+                const control = { type: 'state', common: { name: 'x', type: 'boolean', role: 'button', read: false, write: true }, native: {} };
+                const toggle = { type: 'state', common: { name: 'x', type: 'boolean', role: 'switch', read: true, write: true }, native: {} };
+                await harness.objects.setObjectAsync('pfsense.0.carp.enabled', toggle);
+                await harness.objects.setObjectAsync('pfsense.0.carp.maintenanceMode', toggle);
+                await harness.objects.setObjectAsync('pfsense.0.devices.aa_bb_cc_00_00_01.wake', control);
+                await harness.objects.setObjectAsync('pfsense.0.services.unbound.restart', control);
+                await harness.changeAdapterConfig('pfsense', {
+                    native: {
+                        host: '127.0.0.1',
+                        port,
+                        tlsMode: 'fingerprint',
+                        certFingerprint: CERT_FINGERPRINT,
+                        apiKey: API_KEY,
+                        allowServiceControl: true,
+                        enableCarp: false,
+                        enableNetwork: false,
+                        enableServices: false,
+                        presenceDevices: [{ enabled: true, name: 'Phone', mac: 'aa:bb:cc:00:00:01', interface: '' }],
+                    },
+                });
+                await harness.startAdapterAndWait(true);
+                const obj = id => harness.objects.getObjectAsync(`pfsense.0.${id}`);
+                expect(await obj('services.unbound.restart')).to.equal(null);
+                expect(await obj('devices.aa_bb_cc_00_00_01.wake')).to.equal(null);
+                expect((await obj('carp.enabled')).common.write).to.equal(false);
+                expect((await obj('carp.maintenanceMode')).common.write).to.equal(false);
+            });
+
+            after(() => mock.stop());
         });
 
         suite('with read-only aliases', getHarness => {

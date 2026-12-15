@@ -200,7 +200,7 @@ class Pfsense extends utils.Adapter {
         if (!s.powerControl && w.has('control')) {
             await w.remove('control');
         }
-        if (!s.serviceControl) {
+        if (!s.serviceControl || !s.services) {
             for (const key of w.childKeys('services')) {
                 for (const action of ['start', 'stop', 'restart']) {
                     if (w.has(`services.${key}.${action}`)) {
@@ -218,6 +218,22 @@ class Pfsense extends utils.Adapter {
             }
             if (w.has('firewall.apply')) {
                 await w.remove('firewall.apply');
+            }
+        }
+        // objects kept for their history settings stay, but no longer act on the firewall
+        if (!s.carp) {
+            if (w.has('carp.enabled')) {
+                await w.defineState('carp.enabled', F.indicator('CARP enabled'));
+            }
+            if (w.has('carp.maintenanceMode')) {
+                await w.defineState('carp.maintenanceMode', F.indicator('Persistent maintenance mode'));
+            }
+        }
+        if (!s.network) {
+            for (const key of w.childKeys('devices')) {
+                if (w.has(`devices.${key}.wake`)) {
+                    await w.remove(`devices.${key}.wake`);
+                }
             }
         }
         // Devices removed from the presence list. Disabled rows keep their objects (history, aliases).
@@ -784,6 +800,12 @@ class Pfsense extends utils.Adapter {
     private async setRuleEnabled(tracker: number, enabled: boolean): Promise<void> {
         this.requireRuleSwitching();
         const rule = await this.getRule(tracker);
+        // the same rules the adapter lists: a rule object kept for its history settings no longer acts
+        if (!F.ruleMatches(rule, this.settings?.ruleFilter ?? '')) {
+            throw new Error(
+                `firewall rule with tracker ${tracker} does not match "Only rules whose description contains"`,
+            );
+        }
         const id = toNumber(rule.id);
         if (id === undefined) {
             throw new Error(`firewall rule with tracker ${tracker} has no REST API id`);

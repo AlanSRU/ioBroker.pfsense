@@ -185,10 +185,15 @@ sendTo('pfsense.0', 'getHosts', {}, res => log(JSON.stringify(res.result)));
 ```
 
 `setRuleEnabled` and `applyFirewall` require **Firewall rules** and **Allow switching firewall rules on and off**.
+`setRuleEnabled` only acts on rules that match "Only rules whose description contains".
 The alias commands require **Firewall aliases** and **Allow adding and removing alias entries**.
 `serviceAction` requires **Allow starting, stopping and restarting services**.
 
 ## Known limitations
+
+- **Applying changes applies all pending changes.** Switching a rule, changing an alias entry and `firewall.apply` /
+  `applyFirewall` call pfSense's apply endpoint, which also applies any other change still pending in the pfSense web
+  interface (the "Apply Changes" banner). Apply or revert your own edits there before using these from ioBroker.
 
 - **OpenVPN services cannot be started, stopped or restarted** once more than one OpenVPN instance exists. The REST API
   package rejects these requests because several services share the name `openvpn`
@@ -222,6 +227,20 @@ the connection is back.
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
+### **WORK IN PROGRESS**
+
+- (Alan Paris) With certificate fingerprint checking, a connection or TLS handshake that gets no answer now ends after
+  the request timeout. Before, it could hold up all polling and commands.
+- (Alan Paris) When CARP, network or services are switched off, their switches and buttons are removed or made
+  read-only instead of being silently ignored.
+- (Alan Paris) Rule switching (state and `setRuleEnabled`) acts only on rules that match "Only rules whose description
+  contains".
+- (Alan Paris) Names you give to folders and states in the admin are kept on restart.
+- (Alan Paris) Two entries with similar names can no longer end up with the same object id.
+- (Alan Paris) Roles: `services.*.running` uses `indicator`, OpenVPN and WireGuard ports use `value`.
+- (Alan Paris) New neutral adapter icon; the pfSense logo is no longer used.
+- (Alan Paris) README: applying firewall changes also applies changes pending in the pfSense web interface.
+
 ### 0.3.0 (2026-12-12)
 
 - (Alan Paris) **Breaking:** switching firewall rules (by state or by script) and applying firewall changes need the new

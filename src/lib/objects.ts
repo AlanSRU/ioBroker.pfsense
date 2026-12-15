@@ -62,7 +62,8 @@ export class ObjectWriter {
 
     /** Creates or updates a folder object. */
     public async folder(id: string, name: ioBroker.StringOrTranslated): Promise<void> {
-        await this.ensure(id, { type: 'folder', common: { name }, native: {} });
+        // a name the user changed is kept
+        await this.ensure(id, { type: 'folder', common: { name }, native: {} }, true);
     }
 
     /** Creates or updates a channel object. */
@@ -102,7 +103,8 @@ export class ObjectWriter {
         if (common.def === undefined) {
             delete common.def;
         }
-        await this.ensure(id, { type: 'state', common, native: {} });
+        // a name the user changed is kept; channel names follow the firewall's descriptions and are updated
+        await this.ensure(id, { type: 'state', common, native: {} }, true);
     }
 
     /** Creates the state if needed and writes `val` (ack) when it changed. Undefined = not reported: skipped. */
@@ -166,11 +168,11 @@ export class ObjectWriter {
         }
     }
 
-    private async ensure(id: string, obj: ioBroker.SettableObject): Promise<void> {
+    private async ensure(id: string, obj: ioBroker.SettableObject, keepName = false): Promise<void> {
         if (this.created.has(id) || this.isUnloaded()) {
             return;
         }
-        await this.adapter.extendObject(id, obj);
+        await this.adapter.extendObject(id, obj, keepName ? { preserve: { common: ['name'] } } : {});
         this.created.add(id);
         this.existing.add(id);
     }

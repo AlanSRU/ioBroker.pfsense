@@ -57,16 +57,34 @@ export const toggle = (name: string, role = 'switch'): StateSpec => ({ name, typ
 
 /**
  * Gives each item a unique, stable id segment; duplicates get a numeric suffix in list order.
- * Ids that differ only in letter case count as duplicates.
+ * Ids that differ only in letter case count as duplicates. A suffix never takes the id of another item
+ * (names a, a, a_2 give a, a_3, a_2).
  */
-function uniqueKeys<I>(items: I[], keyOf: (i: I) => string): Array<[string, I]> {
-    const seen = new Map<string, number>();
-    return items.map(item => {
-        const base = sanitizeId(keyOf(item));
-        const n = (seen.get(base.toLowerCase()) ?? 0) + 1;
-        seen.set(base.toLowerCase(), n);
-        return [n === 1 ? base : `${base}_${n}`, item];
+export function uniqueKeys<I>(items: I[], keyOf: (i: I) => string): Array<[string, I]> {
+    const bases = items.map(item => sanitizeId(keyOf(item)));
+    const taken = new Set<string>();
+    const out: Array<[string, I]> = [];
+    // first come, first served for each id as named, so a later duplicate cannot push a real name aside
+    const first = new Map<string, number>();
+    bases.forEach((b, i) => {
+        if (!first.has(b.toLowerCase())) {
+            first.set(b.toLowerCase(), i);
+            taken.add(b.toLowerCase());
+        }
     });
+    bases.forEach((base, i) => {
+        let key = base;
+        if (first.get(base.toLowerCase()) !== i) {
+            let n = 2;
+            while (taken.has(`${base}_${n}`.toLowerCase())) {
+                n++;
+            }
+            key = `${base}_${n}`;
+            taken.add(key.toLowerCase());
+        }
+        out.push([key, items[i]]);
+    });
+    return out;
 }
 
 // ---- system ---------------------------------------------------------------------------------
@@ -260,7 +278,7 @@ export async function pollServices(ctx: FeatureContext, allowControl: boolean): 
         await w.state(`${p}.name`, text('Service name'), toStr(s.name));
         await w.state(`${p}.description`, text('Description'), toStr(s.description));
         await w.state(`${p}.enabled`, indicator('Enabled'), toBool(s.enabled));
-        await w.state(`${p}.running`, indicator('Running', 'indicator.working'), toBool(s.status));
+        await w.state(`${p}.running`, indicator('Running'), toBool(s.status));
         // The REST API refuses actions on services whose name occurs more than once (several OpenVPN
         // instances): its service model requires unique names. Buttons for those would always fail.
         const controllable = allowControl && names.filter(n => n === serviceKey(s)).length === 1;
@@ -587,7 +605,7 @@ export async function pollVpn(ctx: FeatureContext): Promise<void> {
             await w.channel(p, toStr(s.name) || key);
             await w.state(`${p}.name`, text('Name'), toStr(s.name));
             await w.state(`${p}.mode`, text('Mode'), toStr(s.mode));
-            await w.state(`${p}.port`, { name: 'Port', type: 'number', role: 'info.port' }, toNumber(s.port));
+            await w.state(`${p}.port`, { name: 'Port', type: 'number', role: 'value' }, toNumber(s.port));
             await w.state(`${p}.clientCount`, num('Connected clients'), conns.length);
             const clients = conns.map(c => ({
                 commonName: c.common_name,
@@ -639,7 +657,7 @@ export async function pollVpn(ctx: FeatureContext): Promise<void> {
             await w.state(`${p}.up`, indicator('Tunnel up'), t.status === undefined ? undefined : t.status === 'up');
             await w.state(
                 `${p}.listenPort`,
-                { name: 'Listen port', type: 'number', role: 'info.port' },
+                { name: 'Listen port', type: 'number', role: 'value' },
                 toNumber(t.listen_port),
             );
             await w.state(`${p}.rxBytes`, num('Received', 'B'), toNumber(t.transfer_rx));

@@ -1,3 +1,4 @@
+import * as net from 'node:net';
 import { expect } from 'chai';
 import { API_KEY, CERT_FINGERPRINT, envelope, MockPfSense } from '../../test/mock-pfsense';
 import {
@@ -117,6 +118,24 @@ describe('PfSenseClient', () => {
             .get('/api/v2/system/version')
             .catch((e: unknown) => e);
         expect((err as ApiError).kind).to.equal('timeout');
+    });
+
+    it('times out when the TLS handshake gets no answer (fingerprint mode)', async () => {
+        // Accepts TCP but never answers the ClientHello.
+        const sockets: net.Socket[] = [];
+        const silent = net.createServer(s => sockets.push(s));
+        await new Promise<void>(r => silent.listen(0, '127.0.0.1', r));
+        try {
+            const started = Date.now();
+            const err = await make({ port: (silent.address() as net.AddressInfo).port, timeoutMs: 200 })
+                .get('/api/v2/system/version')
+                .catch((e: unknown) => e);
+            expect((err as ApiError).kind).to.equal('timeout');
+            expect(Date.now() - started).to.be.below(2000);
+        } finally {
+            sockets.forEach(s => s.destroy());
+            await new Promise(r => silent.close(r));
+        }
     });
 
     it('reports a connection refusal as network', async () => {
