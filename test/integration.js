@@ -258,6 +258,37 @@ tests.integration(path.join(__dirname, '..'), {
             after(() => mock.stop());
         });
 
+        suite('with a wrong certificate fingerprint', getHarness => {
+            const mock = new MockPfSense();
+
+            it('never reports the connection as up', async function () {
+                this.timeout(30000);
+                mock.data = fixtureData();
+                const port = await mock.start();
+                const harness = getHarness();
+                await harness.changeAdapterConfig('pfsense', {
+                    native: {
+                        host: '127.0.0.1',
+                        port,
+                        tlsMode: 'fingerprint',
+                        certFingerprint: 'AA'.repeat(32),
+                        apiKey: API_KEY,
+                    },
+                });
+                await harness.startAdapterAndWait();
+                // the first failures stay below the offline threshold; they must not count as a connection
+                const end = Date.now() + 8000;
+                while (Date.now() < end) {
+                    const st = await harness.states.getStateAsync('pfsense.0.info.connection');
+                    expect(st?.val, 'info.connection').to.not.equal(true);
+                    await new Promise(r => setTimeout(r, 100));
+                }
+                expect(mock.requests).to.be.empty;
+            });
+
+            after(() => mock.stop());
+        });
+
         suite('with read-only aliases', getHarness => {
             const mock = new MockPfSense();
 
