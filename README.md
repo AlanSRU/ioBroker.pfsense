@@ -231,6 +231,8 @@ the connection is back.
 
 - (Alan Paris) With certificate fingerprint checking, a connection or TLS handshake that gets no answer now ends after
   the request timeout. Before, it could hold up all polling and commands.
+- (Alan Paris) A failed first request (for example a wrong API key or certificate fingerprint) no longer logs
+  "Connected to pfSense" and briefly sets `info.connection`.
 - (Alan Paris) When CARP, network or services are switched off, their switches and buttons are removed or made
   read-only instead of being silently ignored.
 - (Alan Paris) Rule switching (state and `setRuleEnabled`) acts only on rules that match "Only rules whose description
