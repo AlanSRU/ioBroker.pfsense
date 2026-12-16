@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "pfsense",
-    "version": "0.3.0",
+    "version": "0.3.1",
     "news": {
       "0.3.1": {
         "en": "TLS handshakes without an answer now time out; switches and buttons of CARP, network and services are removed or made read-only when the feature is off; rule switching respects the description filter; names you change on folders and states are kept; new neutral icon; fixes for duplicate ids and state roles; a failed first request no longer reports a connection",

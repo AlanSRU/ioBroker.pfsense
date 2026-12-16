@@ -227,7 +227,7 @@ the connection is back.
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
-### **WORK IN PROGRESS**
+### 0.3.1 (2026-12-16)
 
 - (Alan Paris) With certificate fingerprint checking, a connection or TLS handshake that gets no answer now ends after
   the request timeout. Before, it could hold up all polling and commands.
@@ -272,11 +272,6 @@ the connection is back.
 ### 0.1.1 (2026-10-02)
 
 - (Alan Paris) Published through CI with npm provenance; Dependabot configuration for dependency updates
-
-### 0.1.0 (2026-10-02)
-
-- (Alan Paris) Initial release: system, interfaces, gateways, services, DHCP/ARP host list and presence, OpenVPN,
-  WireGuard, IPsec, CARP, firewall rules and aliases, Wake-on-LAN, optional reboot/shutdown
 
 [Older changelogs can be found there](CHANGELOG_OLD.md)
 
