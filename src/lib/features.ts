@@ -29,6 +29,7 @@ export interface FeatureContext {
 
 const text = (name: string): StateSpec => ({ name, type: 'string', role: 'text' });
 const json = (name: string): StateSpec => ({ name, type: 'string', role: 'json' });
+const ipAddress = (name: string): StateSpec => ({ name, type: 'string', role: 'info.ip' });
 export const indicator = (name: string, role = 'indicator'): StateSpec => ({ name, type: 'boolean', role });
 const num = (name: string, unit?: string, role = 'value'): StateSpec => ({
     name,
@@ -172,6 +173,10 @@ export async function pollInterfaces(ctx: FeatureContext): Promise<void> {
     for (const [key, i] of uniqueKeys(list, i => i.name ?? i.hwif ?? 'interface')) {
         keys.push(key);
         const p = `interfaces.${key}`;
+        // An address the interface no longer has is cleared, not left at its old value. One it never had
+        // gets no object.
+        const cleared = <V>(id: string, v: V | undefined, none: '' | null): V | '' | null | undefined =>
+            v === undefined && w.has(`${p}.${id}`) ? none : v;
         await w.channel(p, toStr(i.descr) || toStr(i.name) || key);
         await w.state(`${p}.name`, text('Interface id'), toStr(i.name));
         await w.state(`${p}.description`, text('Description'), toStr(i.descr));
@@ -180,14 +185,14 @@ export async function pollInterfaces(ctx: FeatureContext): Promise<void> {
         await w.state(`${p}.status`, text('Link status'), toStr(i.status));
         const status = toStr(i.status);
         await w.state(`${p}.up`, indicator('Link up'), status === undefined ? undefined : /^up$/i.test(status));
-        await w.state(`${p}.ipv4`, { name: 'IPv4 address', type: 'string', role: 'info.ip' }, toStr(i.ipaddr));
-        await w.state(`${p}.subnetv4`, num('IPv4 prefix length'), prefixLength(i.subnet));
-        await w.state(`${p}.ipv6`, text('IPv6 address'), toStr(i.ipaddrv6));
-        await w.state(`${p}.subnetv6`, num('IPv6 prefix length'), prefixLength(i.subnetv6));
+        await w.state(`${p}.ipv4`, ipAddress('IPv4 address'), cleared('ipv4', toStr(i.ipaddr), ''));
+        await w.state(`${p}.subnetv4`, num('IPv4 prefix length'), cleared('subnetv4', prefixLength(i.subnet), null));
+        await w.state(`${p}.ipv6`, ipAddress('IPv6 address'), cleared('ipv6', toStr(i.ipaddrv6), ''));
+        await w.state(`${p}.subnetv6`, num('IPv6 prefix length'), cleared('subnetv6', prefixLength(i.subnetv6), null));
         await w.state(`${p}.mac`, { name: 'MAC address', type: 'string', role: 'info.mac' }, toStr(i.macaddr));
         await w.state(`${p}.mtu`, num('MTU'), toNumber(i.mtu));
         await w.state(`${p}.media`, text('Media (speed/duplex)'), toStr(i.media));
-        await w.state(`${p}.gateway`, text('IPv4 gateway'), toStr(i.gateway));
+        await w.state(`${p}.gateway`, text('IPv4 gateway'), cleared('gateway', toStr(i.gateway), ''));
         const inBytes = toNumber(i.inbytes);
         const outBytes = toNumber(i.outbytes);
         await w.state(`${p}.rxBytes`, num('Received', 'B'), inBytes);
@@ -830,6 +835,12 @@ export async function pollFirewallRules(ctx: FeatureContext, filter: string, swi
         );
     }
     await w.removeStale('firewall.rules', keys);
+    // rules kept for their history settings (gone, or no longer matching the filter) can no longer be switched
+    for (const key of w.childKeys('firewall.rules')) {
+        if (!keys.includes(key) && w.has(`firewall.rules.${key}.enabled`)) {
+            await w.defineState(`firewall.rules.${key}.enabled`, indicator('Rule enabled'));
+        }
+    }
 }
 
 /** Firewall aliases and their entries. */

@@ -561,6 +561,60 @@ describe('features', () => {
             expect(fa.objects.has('firewall.rules.1000000102')).to.equal(true);
             expect(fa.objects.has('firewall.rules.1000000101')).to.equal(false);
         });
+
+        it('clears an address the interface no longer has, and creates none it never had', async () => {
+            const fa = new FakeAdapter();
+            const data = fixtureData();
+            const ctx = ctxFor(fa, data);
+            await F.pollInterfaces(ctx);
+            const wan = (data['/api/v2/status/interfaces'] as Array<Record<string, unknown>>)[0];
+            delete wan.ipaddrv6;
+            delete wan.subnetv6;
+            delete wan.gateway;
+            await F.pollInterfaces(ctx);
+            expect(fa.states.get('interfaces.wan.ipv6')).to.equal('');
+            expect(fa.states.get('interfaces.wan.subnetv6')).to.equal(null);
+            expect(fa.states.get('interfaces.wan.gateway')).to.equal('');
+            expect(fa.states.get('interfaces.wan.ipv4')).to.equal('192.168.1.50');
+            expect(fa.objects.has('interfaces.lan.ipv6')).to.equal(false);
+            expect(fa.objects.get('interfaces.wan.ipv6')?.common).to.include({ role: 'info.ip' });
+        });
+
+        it('makes a kept rule read-only once it no longer matches, and switchable again when it does', async () => {
+            const fa = new FakeAdapter();
+            const ctx = ctxFor(fa, fixtureData());
+            const id = 'firewall.rules.1000000101.enabled';
+            await F.pollFirewallRules(ctx, '', true);
+            const obj = fa.objects.get(id)!;
+            fa.objects.set(id, {
+                ...obj,
+                common: { ...obj.common, custom: { 'history.0': { enabled: true } } },
+            } as ioBroker.SettableObject);
+            await F.pollFirewallRules(ctx, '[IOB]', true);
+            expect(fa.objects.get(id)?.common).to.include({ write: false, role: 'indicator' });
+            await F.pollFirewallRules(ctx, '', true);
+            expect(fa.objects.get(id)?.common).to.include({ write: true, role: 'switch.enable' });
+        });
+
+        it('deletes a control, or makes it read-only when it is kept for its history settings', async () => {
+            const fa = new FakeAdapter();
+            const w = new ObjectWriter(fa.asAdapter(), () => false);
+            await w.defineState('services.unbound.restart', F.button('Restart'));
+            await w.defineState('services.ntpd.restart', F.button('Restart'));
+            const obj = fa.objects.get('services.unbound.restart')!;
+            fa.objects.set('services.unbound.restart', {
+                ...obj,
+                common: { ...obj.common, custom: { 'history.0': { enabled: true } } },
+            } as ioBroker.SettableObject);
+            await w.removeControl('services.unbound.restart');
+            await w.removeControl('services.ntpd.restart');
+            expect(fa.objects.has('services.ntpd.restart')).to.equal(false);
+            expect(fa.objects.get('services.unbound.restart')?.common).to.include({
+                read: true,
+                write: false,
+                role: 'state',
+            });
+        });
     });
 
     it('keeps state names the user changed, but channel names follow the firewall', async () => {

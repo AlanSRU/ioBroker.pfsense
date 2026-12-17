@@ -10,14 +10,16 @@ export type Val = ioBroker.StateValue | undefined;
 
 /**
  * All object and state writes go through here. It
- * - creates each object once per run (extendObject, so changed metadata reaches upgraded installs
- *   and user `common.custom` settings survive),
+ * - creates each object once per run, and again only when its spec changes (extendObject, so changed
+ *   metadata reaches upgraded installs and user `common.custom` settings survive),
  * - skips values that were not reported instead of writing a placeholder,
  * - only writes changed values,
  * - drops every write after unload.
  */
 export class ObjectWriter {
     private readonly created = new Set<string>();
+    /** The object last written for each id in this run, so a changed spec (switch → indicator) still reaches it. */
+    private readonly written = new Map<string, string>();
     /** Every own object id (relative) known to exist, loaded at start and kept current. */
     private readonly existing = new Set<string>();
     /** Subtrees left in place because the user configured history or similar on them (logged once). */
@@ -134,6 +136,30 @@ export class ObjectWriter {
     }
 
     /**
+     * Removes a control. If it is kept for its custom settings, it and its children turn read-only, so a
+     * write to it no longer looks as if it did something. Buttons become plain states: a read-only button
+     * is not a valid role.
+     */
+    public async removeControl(id: string): Promise<void> {
+        await this.remove(id);
+        if (!this.has(id) || this.isUnloaded()) {
+            return;
+        }
+        const children = await this.adapter.getForeignObjectsAsync(`${this.adapter.namespace}.${id}.*`);
+        const own = await this.adapter.getObjectAsync(id);
+        const prefix = `${this.adapter.namespace}.`;
+        for (const o of [own, ...Object.values(children ?? {})]) {
+            if (o?.type !== 'state' || o.common.write === false) {
+                continue;
+            }
+            const rel = o._id.startsWith(prefix) ? o._id.slice(prefix.length) : o._id;
+            const role = o.common.role === 'button' ? 'state' : o.common.role;
+            await this.adapter.extendObject(rel, { common: { read: true, write: false, role } });
+            this.written.delete(rel);
+        }
+    }
+
+    /**
      * Deletes an object and all its children, unless one of them has user settings in `common.custom`
      * (history, InfluxDB, …): then the subtree stays, so those settings are not lost.
      */
@@ -166,13 +192,20 @@ export class ObjectWriter {
                 }
             }
         }
+        for (const x of [...this.written.keys()]) {
+            if (x === id || x.startsWith(prefix)) {
+                this.written.delete(x);
+            }
+        }
     }
 
     private async ensure(id: string, obj: ioBroker.SettableObject, keepName = false): Promise<void> {
-        if (this.created.has(id) || this.isUnloaded()) {
+        const spec = JSON.stringify(obj);
+        if (this.written.get(id) === spec || this.isUnloaded()) {
             return;
         }
         await this.adapter.extendObject(id, obj, keepName ? { preserve: { common: ['name'] } } : {});
+        this.written.set(id, spec);
         this.created.add(id);
         this.existing.add(id);
     }

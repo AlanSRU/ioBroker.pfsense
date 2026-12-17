@@ -130,7 +130,7 @@ is seen as soon as it sends traffic through the firewall (phones and laptops do 
   certificate is self-signed), then compares the certificate's SHA-256 fingerprint with the one you saved. Only if they match
   exactly is the socket handed to the HTTP layer, so the API key or password is never sent to a server that fails the check.
   "Read certificate fingerprint" opens a connection that only reads the certificate and sends nothing.
-- **Credentials** (API key, password) are stored encrypted and are hidden from other adapters. They are never logged.
+- **Credentials** (API key, user name, password) are stored encrypted and are hidden from other adapters. They are never logged.
 - **Least privilege.** Give the API user only the privileges for the features you use. Control features (services, rules,
   aliases, CARP, reboot) need write privileges; without them those commands fail and everything else keeps working.
 
@@ -227,6 +227,12 @@ the connection is back.
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
+### **WORK IN PROGRESS**
+
+- (Alan Paris) The user name for basic authentication is now stored encrypted, like the password. An existing one is encrypted on the first start, which restarts the instance once.
+- (Alan Paris) An address an interface no longer has (IPv4, IPv6, prefix length, gateway) is cleared instead of keeping its old value. `interfaces.*.ipv6` now has the role `info.ip`.
+- (Alan Paris) Controls kept because of their history settings turn read-only once they no longer do anything: rule switches that are gone or no longer match the description filter, and the buttons of a feature that was switched off.
+
 ### 0.3.1 (2026-12-16)
 
 - (Alan Paris) With certificate fingerprint checking, a connection or TLS handshake that gets no answer now ends after

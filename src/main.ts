@@ -103,6 +103,9 @@ class Pfsense extends utils.Adapter {
     private async start(): Promise<void> {
         this.writer = new ObjectWriter(this, () => this.unloaded);
         await this.setState('info.connection', false, true);
+        if (await this.encryptStoredUsername()) {
+            return;
+        }
 
         const { settings, errors } = parseSettings(this.config);
         if (!settings) {
@@ -194,17 +197,39 @@ class Pfsense extends utils.Adapter {
         callback();
     }
 
+    /**
+     * Up to 0.3.x the user name was stored in plain text; it is encrypted now, so js-controller
+     * "decrypts" an old value into garbage. Stores such a value encrypted, which restarts the
+     * instance once. Returns true when it did.
+     */
+    private async encryptStoredUsername(): Promise<boolean> {
+        const own = await this.getForeignObjectAsync(`system.adapter.${this.namespace}`);
+        const raw: unknown = own?.native?.username;
+        if (typeof raw !== 'string' || !raw || raw.startsWith('$/aes-192-cbc:')) {
+            return false;
+        }
+        // Only a 48-digit hex secret gives every encrypted value that prefix; with an older secret an
+        // encrypted value cannot be told from plain text, and encrypting it again would never end.
+        const secret: unknown = (await this.getForeignObjectAsync('system.config'))?.native?.secret;
+        if (typeof secret !== 'string' || !/^[0-9a-f]{48}$/.test(secret)) {
+            return false;
+        }
+        this.log.info('Encrypting the stored user name. The instance restarts once.');
+        await this.updateConfig({ username: raw });
+        return true;
+    }
+
     /** Removes objects for things the user switched off where keeping them would mislead (controls). */
     private async cleanUpDisabledParts(s: Settings): Promise<void> {
         const w = this.writer;
         if (!s.powerControl && w.has('control')) {
-            await w.remove('control');
+            await w.removeControl('control');
         }
         if (!s.serviceControl || !s.services) {
             for (const key of w.childKeys('services')) {
                 for (const action of ['start', 'stop', 'restart']) {
                     if (w.has(`services.${key}.${action}`)) {
-                        await w.remove(`services.${key}.${action}`);
+                        await w.removeControl(`services.${key}.${action}`);
                     }
                 }
             }
@@ -217,7 +242,7 @@ class Pfsense extends utils.Adapter {
                 }
             }
             if (w.has('firewall.apply')) {
-                await w.remove('firewall.apply');
+                await w.removeControl('firewall.apply');
             }
         }
         // objects kept for their history settings stay, but no longer act on the firewall
@@ -232,7 +257,7 @@ class Pfsense extends utils.Adapter {
         if (!s.network) {
             for (const key of w.childKeys('devices')) {
                 if (w.has(`devices.${key}.wake`)) {
-                    await w.remove(`devices.${key}.wake`);
+                    await w.removeControl(`devices.${key}.wake`);
                 }
             }
         }
