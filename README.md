@@ -227,7 +227,7 @@ the connection is back.
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
-### **WORK IN PROGRESS**
+### 0.4.0 (2026-12-17)
 
 - (Alan Paris) The user name for basic authentication is now stored encrypted, like the password. An existing one is encrypted on the first start, which restarts the instance once.
 - (Alan Paris) An address an interface no longer has (IPv4, IPv6, prefix length, gateway) is cleared instead of keeping its old value. `interfaces.*.ipv6` now has the role `info.ip`.
@@ -274,10 +274,6 @@ the connection is back.
 
 - (Alan Paris) DHCP pool utilization per interface (`network.dhcp.<interface>`)
 - (ioBroker-Bot) Adapter requires admin >= 7.8.23 now.
-
-### 0.1.1 (2026-10-02)
-
-- (Alan Paris) Published through CI with npm provenance; Dependabot configuration for dependency updates
 
 [Older changelogs can be found there](CHANGELOG_OLD.md)
 

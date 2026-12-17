@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "pfsense",
-    "version": "0.3.1",
+    "version": "0.4.0",
     "news": {
       "0.4.0": {
         "en": "The user name for basic authentication is now stored encrypted; an existing one is encrypted on the first start, which restarts the instance once. Addresses an interface no longer has are cleared, and interfaces.*.ipv6 has the role info.ip. Controls kept because of their history settings turn read-only once they no longer do anything",
